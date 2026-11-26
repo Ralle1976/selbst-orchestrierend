@@ -1,0 +1,6 @@
+# Keep shell scripts LF-only in every clone: a CRLF shebang breaks bash.
+*.sh text eol=lf
+*.py text eol=lf
+*.md text
+*.toml text
+*.txt text

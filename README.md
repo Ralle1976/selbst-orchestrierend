@@ -130,12 +130,13 @@ cd selbst-orchestrierend
 # Install Python dependencies
 pip install --user -r requirements.txt
 
-# Install Ralph globally
+# Install Ralph globally (script ships with the repo)
 cd ralph-system
-./install.sh
+./install.sh          # optional: --home DIR --bin DIR
 cd ..
 
-# Copy core files to Claude memory directory
+# Copy core files to Claude memory directory (all src/*.py, including the
+# orchestrator_* modules, are plain modules - keep them together in one dir)
 mkdir -p ~/.claude-memory
 cp src/*.py ~/.claude-memory/
 cp scripts/*.sh ~/.claude-memory/
@@ -386,6 +387,18 @@ export GEMINI_TIER="pro"  # or "free"
 
 # Memory directory (default: ~/.claude-memory)
 export MEMORY_DIR="$HOME/.claude-memory"
+export ORCHESTRATOR_MEMORY_DIR="$HOME/.claude-memory"
+
+# Provider CLI wrappers (default: ~/.claude/commands)
+export ORCHESTRATOR_CLI_DIR="$HOME/.claude/commands"
+
+# Node binary used to run the provider CLIs (default: node)
+export ORCHESTRATOR_NODE_BIN="node"
+
+# Watch daemon tuning (seconds; iteration cap 0 = run forever)
+export ORCHESTRATOR_WATCH_INTERVAL="60"
+export ORCHESTRATOR_STALL_THRESHOLD="180"
+export ORCHESTRATOR_MAX_WATCH_ITERATIONS="0"
 ```
 
 ### Customizing Providers
@@ -402,6 +415,31 @@ PROVIDERS = {
     # ... other providers
 }
 ```
+
+## Testing & Quality
+
+The repository ships a **fully offline, deterministic** test suite: provider
+CLIs and subprocess calls are mocked, all state lives in temporary directories.
+
+```bash
+pip install -r requirements-dev.txt
+
+python -m compileall -q src/     # syntax check
+python -m ruff check src/ tests/ # lint
+python -m pytest                 # unit + security + regression tests
+```
+
+Covered by the suite:
+
+- secret redaction, atomic writes, size limits, symlink guards
+- malformed JSON / JSONL and unreadable state files (no crashes)
+- PID-file handling (refuses `pid <= 1`, foreign processes, own PID)
+- bounded CLI output, timeouts, provider cooldown/daily limits
+- command injection / path traversal guards in the shell scripts
+- `orchestrate add` including backup and duplicate detection
+
+`pip-audit` is optional: the runtime has **no third-party Python dependencies**
+(`requirements.txt` is intentionally empty), so only dev tools would be audited.
 
 ---
 
@@ -751,6 +789,38 @@ PROVIDERS = {
     # ... andere Provider
 }
 ```
+
+### Umgebungsvariablen (vollständig)
+
+```bash
+export ORCHESTRATOR_MEMORY_DIR="$HOME/.claude-memory"   # State-Verzeichnis
+export ORCHESTRATOR_CLI_DIR="$HOME/.claude/commands"     # Provider-CLI-Wrapper
+export ORCHESTRATOR_NODE_BIN="node"                      # Node-Binary
+export ORCHESTRATOR_WATCH_INTERVAL="60"                  # Watch-Poll (Sekunden)
+export ORCHESTRATOR_STALL_THRESHOLD="180"                # Stillstand (Sekunden)
+export ORCHESTRATOR_MAX_WATCH_ITERATIONS="0"             # 0 = endlos
+```
+
+## Tests & Qualität
+
+Die Testsuite läuft **komplett offline und deterministisch** (Provider-CLIs und
+Subprozesse gemockt, alle Zustände in temporären Verzeichnissen):
+
+```bash
+pip install -r requirements-dev.txt
+
+python -m compileall -q src/
+python -m ruff check src/ tests/
+python -m pytest
+```
+
+Abgedeckt: Secret-Redaction, atomare Writes, Größenlimits, Symlink-Schutz,
+korrupte JSON/JSONL-Dateien, PID-Datei-Härtung, Timeouts/Output-Limits,
+Command-Injection- und Path-Traversal-Schutz der Shell-Skripte sowie
+`orchestrate add` (Backup + Duplikat-Erkennung).
+
+Hinweis: `requirements.txt` ist bewusst leer (nur Standardbibliothek), daher
+prüft `pip-audit` nur die Dev-Werkzeuge.
 
 ---
 
