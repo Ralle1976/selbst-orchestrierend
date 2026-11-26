@@ -24,9 +24,18 @@ orchestrate init "Aufgabenbeschreibung"
 ```
 Generiert: PROMPT.md + @fix_plan.md für Ralph
 
+### Aufgabe zur laufenden Session hinzufügen
+```bash
+orchestrate add "Zusätzliche Aufgabe"
+```
+Hängt die Aufgabe als `- [ ] ... (NEU)` an die erste Phase in @fix_plan.md an.
+Läuft deterministisch (kein LLM-Call), erstellt ein Backup (`@fix_plan.md.bak`)
+und loggt ein Event, damit der Watch-Daemon die Änderung erkennt.
+
 ### Watch-Daemon starten (NEU!)
 ```bash
 orchestrate watch          # Startet Überwachungs-Daemon
+orchestrate watch --status # Zeigt die PID des laufenden Daemons
 orchestrate watch --stop   # Stoppt den Daemon
 ```
 Überwacht Ralph automatisch und greift bei Stillstand ein:
@@ -131,3 +140,29 @@ Bei jeder signifikanten Aktion Event loggen:
 ```bash
 memory event '{"action": "...", "details": "..."}'
 ```
+
+## Modulaufbau (src/)
+
+| Datei | Aufgabe |
+|-------|---------|
+| `gemini_orchestrator.py` | CLI-Einstieg (Argumente, Exit-Codes) |
+| `orchestrator_service.py` | Use Cases: init, add, analyze, replan, stuck, summary, next, hint |
+| `orchestrator_watch.py` | Watch-Daemon, PID-Datei, Stall-Erkennung |
+| `orchestrator_cli_client.py` | Aufruf der Provider-CLIs (Timeout, Output-Limits, Redaction) |
+| `orchestrator_io.py` | Atomare Writes, tolerante JSON-Reads, Secret-Redaction |
+| `orchestrator_plan.py` | Task-Listen parsen/bearbeiten (rein funktional) |
+| `orchestrator_prompts.py` | Prompt-Templates |
+| `orchestrator_config.py` | Pfade, Limits, Env-Overrides |
+| `memory_interface.py` | Shared-Memory-CLI (Events, Knowledge, Kontext) |
+| `multi_provider_consolidator.py` | Provider-Fallback für die Konsolidierung |
+| `project_wizard.py` | Projekt-Setup-Generator (Templates in `orchestrator_templates.py`) |
+
+## Sicherheit & Tests (offline)
+
+- Alle Pfade sind über Umgebungsvariablen umleitbar
+  (`ORCHESTRATOR_MEMORY_DIR`, `ORCHESTRATOR_CLI_DIR`, `ORCHESTRATOR_NODE_BIN`).
+- State-Dateien werden atomar und in UTF-8 geschrieben; Symlinks als Ziel
+  werden abgelehnt.
+- LLM-CLI-Aufrufe haben Timeout, Output-Limits und redacten Credentials in
+  Logs/Fehlern.
+- Testsuite: `python -m pytest` (100 % offline, LLM/Subprozesse gemockt).
