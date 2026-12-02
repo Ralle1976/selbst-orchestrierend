@@ -10,14 +10,21 @@ Contributions are welcome when kept focused, verifiable, and clean.
    ```bash
    git commit -s -m "fix: concise description"
    ```
-4. **Verify before opening a PR:**
+4. **Keep private data out of the history:** Author, committer and `Signed-off-by` identities are public. Use your GitHub noreply address (`<id>+<login>@users.noreply.github.com`) instead of a private email; the hygiene check rejects commits by the repository owner that do not.
+5. **Verify before opening a PR:**
    - Include reproduction steps or test verification for bug fixes and new behavior.
    - Follow the existing code style and formatting in the touched files.
-   - Run the repository hygiene check and ensure it passes with `0 findings`:
+   - Run the tests and the repository hygiene check and ensure both pass (`0 findings`). CI runs the same commands; `--commits` also covers the working tree and the commit messages:
      ```bash
-     python scripts/check_public_hygiene.py
+     python -m pytest
+     python scripts/check_public_hygiene.py --commits origin/main..HEAD
+     ```
+   - Audit every commit and file reachable from any ref before merging a branch that was created on another machine:
+     ```bash
+     git fetch origin
+     python scripts/check_public_hygiene.py --history
      ```
 
 ## Review Gate
 
-All pull requests require maintainer review (`@Ralle1976`) and a passing CI hygiene check before merge.
+All pull requests require maintainer review (`@Ralle1976`) and passing CI checks (hygiene and tests) before merge.

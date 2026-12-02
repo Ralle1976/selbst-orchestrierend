@@ -9,10 +9,15 @@ Scans the working tree for accidental leaks before commits or in CI:
 - Non-example RFC1918 private IPv4 addresses
 - Generic AI/agent local configuration artifacts and trailers
 - Optional extra denylist entries via HYGIENE_EXTRA_DENYLIST_FILE
+
+Optional modes on top of the working-tree scan (see hygiene_history.py):
+- --commits RANGE: commit metadata and messages of a revision range
+- --history: every commit and blob reachable from any ref
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import pathlib
 import re
@@ -141,6 +146,13 @@ PRIVATE_IP_RX = re.compile(
 
 PLACEHOLDER_TOKEN_HINTS = ("example", "placeholder", "your", "dummy", "xxxx", "0000")
 
+# Set to skip the rule that the repository owner commits from a GitHub noreply address.
+ALLOW_OWNER_EMAIL = os.environ.get("HYGIENE_ALLOW_OWNER_EMAIL", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
+
 
 def list_working_tree_files(root: pathlib.Path) -> list[pathlib.Path]:
     """List tracked and non-ignored untracked files via git, with rglob fallback."""
@@ -232,21 +244,12 @@ def check_filename(rel_posix: str, path: pathlib.Path) -> list[str]:
     return findings
 
 
-def check_file_content(
+def check_text(
     rel_posix: str,
-    path: pathlib.Path,
+    text: str,
     extra_rules: list[tuple[str, re.Pattern[str]]],
 ) -> list[str]:
-    if path.suffix.lower() in BINARY_EXTENSIONS:
-        return []
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return []
-    if b"\x00" in raw:
-        return []
-
-    text = raw.decode("utf-8", errors="ignore")
+    """Apply every content rule to each line of ``text``."""
     findings: list[str] = []
 
     for line_no, line in enumerate(text.splitlines(), 1):
@@ -298,15 +301,63 @@ def check_file_content(
     return findings
 
 
-def main() -> int:
+def check_file_content(
+    rel_posix: str,
+    path: pathlib.Path,
+    extra_rules: list[tuple[str, re.Pattern[str]]],
+) -> list[str]:
+    if path.suffix.lower() in BINARY_EXTENSIONS:
+        return []
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return []
+    if b"\x00" in raw:
+        return []
+    return check_text(rel_posix, raw.decode("utf-8", errors="ignore"), extra_rules)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Scan a public repository for accidental leaks."
+    )
+    parser.add_argument(
+        "--commits",
+        metavar="RANGE",
+        help="also check commit metadata and messages of a revision range (e.g. main..HEAD)",
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="also check every commit and blob reachable from any ref",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
     extra_rules = load_extra_denylist()
     files = list_working_tree_files(REPO_ROOT)
     findings: list[str] = []
+    checked = f"{len(files)} file(s)"
 
     for file_path in files:
         rel_posix = file_path.relative_to(REPO_ROOT).as_posix()
         findings.extend(check_filename(rel_posix, file_path))
         findings.extend(check_file_content(rel_posix, file_path, extra_rules))
+
+    if args.history or args.commits:
+        # Lazy import keeps the plain working-tree check usable as a single file.
+        from hygiene_history import check_commits, check_history
+
+        if args.history:
+            history_findings, commits, blobs = check_history(REPO_ROOT, extra_rules)
+            findings.extend(history_findings)
+            checked += f", {commits} commit(s) and {blobs} blob(s) in history"
+        else:
+            commit_findings, commits = check_commits(REPO_ROOT, args.commits, extra_rules)
+            findings.extend(commit_findings)
+            checked += f" and {commits} commit(s)"
 
     if findings:
         print(f"Hygiene check FAILED with {len(findings)} finding(s):", file=sys.stderr)
@@ -314,7 +365,7 @@ def main() -> int:
             print(f"  - {item}", file=sys.stderr)
         return 1
 
-    print(f"Hygiene check PASSED: 0 findings across {len(files)} file(s).")
+    print(f"Hygiene check PASSED: 0 findings across {checked}.")
     return 0
 
 
