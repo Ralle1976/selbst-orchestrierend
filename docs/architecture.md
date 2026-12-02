@@ -57,7 +57,7 @@ Läuft als Background-Task, konsolidiert wenn:
 Jeder Agent erhält beim Start:
 ```bash
 MEMORY_PATH=~/.claude-memory
-MEMORY_CONTEXT=$(python3 memory_interface.py get_context)
+MEMORY_CONTEXT=$(python3 memory_interface.py context)
 ```
 
 ## Workflow
