@@ -27,7 +27,7 @@
   - [Schnellstart](#schnellstart)
   - [Komponenten](#komponenten)
   - [Nutzungsanleitung](#nutzungsanleitung)
-  - [Konfiguration](#konfiguration-1)
+  - [Konfiguration](#konfiguration)
 
 ---
 
@@ -114,7 +114,8 @@ Session end: orchestrate summary
 - Python 3.8+
 - Bash 4.0+
 - Node.js (for CLI tools)
-- tmux (optional, for monitoring)
+- Claude Code CLI (`claude` on the PATH; Ralph runs it for every task)
+- tmux (only needed for `ralph --monitor`)
 - jq (for JSON processing)
 
 ### Step 1: Clone Repository
@@ -526,7 +527,8 @@ Session Ende: orchestrate summary
 - Python 3.8+
 - Bash 4.0+
 - Node.js (für CLI-Tools)
-- tmux (optional, für Monitoring)
+- Claude Code CLI (`claude` im PATH; Ralph führt es für jede Aufgabe aus)
+- tmux (nur für `ralph --monitor` nötig)
 - jq (für JSON-Verarbeitung)
 
 ### Schritt 1: Repository klonen
