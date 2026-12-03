@@ -23,6 +23,13 @@ Two blockers (B1, B2) and one high-severity defect in the remediation tool
 itself (B3) have to be cleared first. The procedure below clears all three
 and was executed end to end; the merged result passes every check.
 
+Independently of the merge mechanics, the code review of branch
+`qa-hardening` found one regression that should not be merged as-is (C1: the
+new `orchestrate add` command persists secrets unredacted and hands them to
+the LLM) and a set of loop-control defects (C2-C8). Those are listed in
+"Code-level findings in branch `qa-hardening`" below; C1 is part of the
+procedure, the rest are follow-ups.
+
 ## Branches under review
 
 | Branch | HEAD | Commits ahead of `main` | Content |
@@ -193,6 +200,179 @@ The local `main` is at `bff8d30` and is two commits behind `origin/main`.
 Any merge that targets the local `main` would merge against the wrong base.
 Use `origin/main` or update the local branch first.
 
+## Code-level findings in branch `qa-hardening`
+
+These are independent of the merge mechanics but decide whether the branch
+should be merged in its current form. Every finding below was reproduced on
+the branch content, not read off a diff.
+
+### C1 — `orchestrate add` persists secrets unredacted and ships them to the LLM (high, regression)
+
+`add_task` in `src/orchestrator_service.py:265-296` takes the task text,
+passes it through `plan_utils.sanitize_task_text` (which only collapses
+whitespace and replaces brackets, `src/orchestrator_plan.py:51-58`) and writes
+the result **unredacted** into `@fix_plan.md` and `@fix_plan.md.bak`. The same
+text goes into `events.jsonl` through `_emit_event` and to stdout.
+
+Reproduced on the branch:
+
+```
+redact_secrets ->  Nutze Key [REDACTED] hier
+
+# @fix_plan.md
+- [ ] Nutze Key sk-<REDACTED-EXAMPLE-KEY> hier (NEU)
+
+# events.jsonl
+{"action": "orchestrate_add", "task": "Nutze Key sk-<REDACTED-EXAMPLE-KEY> hier", ...}
+
+# stdout
+Aufgabe hinzugefuegt: Nutze Key sk-<REDACTED-EXAMPLE-KEY> hier
+```
+
+`io_utils.redact_secrets` exists and catches the value, and every other
+persistence path uses it — `write_knowledge` calls `redact_secrets`,
+`log_decision` calls `io_utils.short`, which calls `redact_secrets`. The
+`orchestrator_decisions.jsonl` entry from the same run reads
+`Nutze Key [REDACTED] hier`, which shows the asymmetry directly.
+`add_task` is the only path that skips it.
+
+`@fix_plan.md` is then embedded verbatim into the LLM prompt:
+`prompts.analyze_prompt` (`{fix_plan[:2000]}`), `prompts.replan_prompt`
+(`{current_plan}`, untruncated), `prompts.stuck_prompt`,
+`prompts.stall_intervention_prompt`, `prompts.escalation_prompt` and
+`prompts.summary_prompt`. The secret therefore leaves the machine through the
+provider CLI.
+
+This is a **regression introduced by the branch**: `main` has no `add`
+command at all — commit `bff8d30` added only the *documentation* of
+`orchestrate add`, and the CLI dispatch in `origin/main:src/gemini_orchestrator.py`
+has no `add` branch. The branch also contradicts its own commit message,
+which claims "redact credentials before logging or persisting".
+
+Fix: apply `io_utils.redact_secrets` to the task text in `add_task` before it
+is written, emitted and printed.
+
+### C2 — The shared knowledge store loses writes under concurrency (high, pre-existing)
+
+`write_knowledge` in `src/memory_interface.py:46-58` is an unguarded
+read-modify-write on `knowledge.json`: load the whole file, mutate, write the
+whole file back. `atomic_write_text` makes each individual write atomic, but
+not the read-modify-write sequence.
+
+Reproduced with 10 concurrent writer processes:
+
+```
+concurrent writers : 10
+keys persisted    : 5
+lost writes       : 5
+```
+
+This is the exact multi-agent scenario the project exists for. The same
+pattern exists on `main` (`origin/main:src/memory_interface.py:46-54`), so
+this is a pre-existing limitation rather than a regression, and it also
+affects `summaries.json` and `provider_status.json`.
+
+### C3 — Completion detection matches the ordinary phrase "no errors" (medium)
+
+`ralph-system/lib/response_analyzer.sh:73` treats a log line as completion
+when it matches
+
+```
+\b(all tests? pass(ed|ing)?|build (succeeded|successful)|no errors?|tests? green)\b
+```
+
+`no errors?` matches "Checked the code, no errors so far.".
+`ralph-system/ralph_loop.sh:298-302` requires two consecutive hits, after
+which the loop reports `project_complete` and exits although tasks are still
+open.
+
+### C4 — The circuit breaker trips on any occurrence of the word "error" (medium)
+
+`ralph-system/ralph_loop.sh:418` classifies a loop as failed with
+
+```bash
+if grep -q "error\|Error\|ERROR" "$output_file"; then
+```
+
+which matches "no errors found", "error handling implemented" and
+"src/error.ts". `ralph-system/lib/circuit_breaker.sh:70-85` counts
+consecutive matches, so three such loops open the breaker and
+`ralph-system/ralph_loop.sh:556-562` halts the loop. The breaker reacts to
+the *word*, not to a failure.
+
+### C5 — The stagnation detector is inert in a dirty project (medium)
+
+`count_changed_files` in `ralph-system/ralph_loop.sh:451-454` counts
+`git status --porcelain`, which includes every pre-existing change in the
+project. In a project with one untracked file it returns 1 while
+`git diff --name-only` returns 0. `ralph-system/lib/circuit_breaker.sh:77-81`
+only increments `no_progress` when `files_changed == 0`, so in any dirty
+project the stagnation breaker never trips.
+
+### C6 — The numeric sanitisation in `record_loop_result` is a no-op (low)
+
+`ralph-system/lib/circuit_breaker.sh:55-57`:
+
+```bash
+for value in "$files_changed" "$output_length"; do
+    [[ "$value" =~ ^[0-9]+$ ]] || value=0
+done
+```
+
+The loop variable `value` is discarded; `files_changed` and `output_length`
+keep their raw values and are then used in bash arithmetic
+(`[[ "$files_changed" -eq 0 ]]`, line 77), where a non-numeric string is
+evaluated as an arithmetic expression.
+
+### C7 — The Windows path guard in the security test cannot match (low)
+
+`tests/test_security_regressions.py:63` uses
+
+```python
+re.finditer(r"(C:\\\\Users\\\\|/home/[a-z0-9_-]+/|/Users/[A-Za-z0-9_-]+/)", content)
+```
+
+In a raw string `\\\\` means two literal backslashes, so the pattern matches a
+drive path that itself contains doubled separators, but not the single
+separator that a real Windows path uses. The guard silently passes for the
+most likely leak on the platform this project is used on. The production rule
+in `scripts/check_public_hygiene.py:125` gets this right.
+
+### C8 — Unescaped path in the generated `ralph` wrappers (low)
+
+`ralph-system/install.sh:59-64` writes the wrapper target into
+`printf '#!/bin/bash\nexec "%s" "$@"\n' "$target"` without escaping. A
+`RALPH_HOME` containing a double quote produces a wrapper that does not work.
+
+Code execution is **not** reachable: the generated line always starts with
+`exec`, and a failed `exec` terminates a non-interactive shell while a
+successful one replaces the process, so the injected text after the first
+command is never reached. The realistic impact is a broken wrapper, and the
+value comes from the installer's own arguments. Escaping the path is still
+the right fix.
+
+### Reported by the independent audit, not re-verified here
+
+These were reported by a second, independent review of the branch and are
+consistent with the source, but were not reproduced in this pass:
+
+- the watch daemon escalates on every poll after the third stall
+  (`src/orchestrator_watch.py:70-71`, `306-309`), because `interventions` is
+  never reset and `last_change_time` is pushed forward on every stall;
+- `summaries.json` is written by two components with whole-file overwrite, and
+  the 64 KB cap silently drops summaries;
+- `events.jsonl` grows without bound and is fully rescanned on every append;
+- `read_ralph_status()` was dropped from the public API and the file it reads
+  (`.ralph_status.json`) is never written by any component;
+- `write_hint` truncates by characters while the cap is enforced in bytes, so
+  a hint of non-ASCII characters silently fails to be written;
+- `tests/conftest.py` sets the watch-tuning environment variables after
+  `orchestrator_config` was imported, so they have no effect;
+- `tests/test_orchestrator_service.py:74` asserts `in (0, 1)`, which is always true;
+- no test distinguishes an atomic temp-file rename from a plain truncate-write,
+  and `sanitize_task_text` is not covered on the `add_task` path — replacing
+  either with a broken variant leaves the suite green.
+
 ## Recommended merge procedure
 
 The order matters in one place only: the identity rewrite has to happen
@@ -236,6 +416,12 @@ git commit --amend -m "$(git log -1 --format=%B | grep -v '^Co-Authored-By:')"
 git checkout -B work-c2 refs/rewritten/work-c
 git update-index --chmod=+x ralph-system/install.sh
 git commit -m "fix(ralph): mark install.sh executable"
+
+# 3b. Clear C1: redact the task text before add_task persists it.
+#     In src/orchestrator_service.py, apply io_utils.redact_secrets to the
+#     task text before it is written to @fix_plan.md, emitted into
+#     events.jsonl and printed.
+git commit -m "fix(orchestrator): redact secrets in orchestrate add"
 
 # 4. Merge into main. Any order works; A first installs the gate.
 git checkout main
