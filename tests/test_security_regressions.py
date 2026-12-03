@@ -24,7 +24,18 @@ BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz
 
 def tracked_files():
     """All versioned-looking files (no .git, no venv, no caches)."""
-    skip = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
+    skip = {
+        ".git",
+        ".mypy_cache",
+        ".nox",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        "__pycache__",
+        "node_modules",
+        "venv",
+    }
     return [
         path
         for path in REPO.rglob("*")
@@ -60,7 +71,7 @@ def test_no_local_user_paths():
     offenders = []
     for path in tracked_files():
         content = path.read_text(encoding="utf-8", errors="replace")
-        for match in re.finditer(r"(C:\\\\Users\\\\|/home/[a-z0-9_-]+/|/Users/[A-Za-z0-9_-]+/)", content):
+        for match in re.finditer(r"(C:\\Users\\|/home/[a-z0-9_-]+/|/Users/[A-Za-z0-9_-]+/)", content):
             offenders.append(f"{path.relative_to(REPO)}:{content[: match.start()].count(chr(10)) + 1}")
     assert offenders == []
 
