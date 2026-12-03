@@ -9,14 +9,15 @@ __pycache__/
 *$py.class
 *.so
 .Python
+# Python build artifacts (root-anchored: ralph-system/lib/ is source, not a build dir)
+/lib/
+/lib64/
 build/
 develop-eggs/
 dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 var/
@@ -59,10 +60,13 @@ logs/
 # Ralph state files
 .call_count
 .timestamp_file
+.last_reset
+.ralph_loop_marker
 .exit_signals
 .response_analysis
 .circuit_breaker_state
 .circuit_breaker_history
+.ralph_conversion_prompt.md
 status.json
 progress.json
 
@@ -74,3 +78,4 @@ package-lock.json
 .coverage
 htmlcov/
 .pytest_cache/
+.ruff_cache/

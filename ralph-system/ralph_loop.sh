@@ -6,9 +6,16 @@
 set -e  # Exit on any error
 
 # Source library components
-SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
-source "$SCRIPT_DIR/lib/response_analyzer.sh"
-source "$SCRIPT_DIR/lib/circuit_breaker.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for lib in response_analyzer.sh circuit_breaker.sh; do
+    if [[ ! -f "$SCRIPT_DIR/lib/$lib" ]]; then
+        echo "ERROR: missing library: $SCRIPT_DIR/lib/$lib" >&2
+        echo "Reinstall Ralph (./install.sh) or restore the lib/ directory." >&2
+        exit 1
+    fi
+    # shellcheck source=/dev/null
+    source "$SCRIPT_DIR/lib/$lib"
+done
 
 # Configuration
 PROMPT_FILE="PROMPT.md"
@@ -23,7 +30,10 @@ CLAUDE_TIMEOUT_MINUTES=15  # Default: 15 minutes timeout for Claude Code executi
 SLEEP_DURATION=3600     # 1 hour in seconds
 CALL_COUNT_FILE=".call_count"
 TIMESTAMP_FILE=".last_reset"
+LOOP_MARKER_FILE=".ralph_loop_marker"
 USE_TMUX=false
+# Poll interval for the live progress display (overridable for tests/CI).
+PROGRESS_POLL_SECONDS="${RALPH_POLL_INTERVAL:-10}"
 
 # Exit detection configuration
 EXIT_SIGNALS_FILE=".exit_signals"
@@ -126,7 +136,7 @@ init_call_tracking() {
 
     # Initialize exit signals tracking if it doesn't exist
     if [[ ! -f "$EXIT_SIGNALS_FILE" ]]; then
-        echo '{"test_only_loops": [], "done_signals": [], "completion_indicators": []}' > "$EXIT_SIGNALS_FILE"
+        write_exit_signals 0 0 0
     fi
 
     # Initialize circuit breaker
@@ -154,6 +164,11 @@ log_status() {
     echo "[$timestamp] [$level] $message" >> "$LOG_DIR/ralph.log"
 }
 
+# Escape a value for safe embedding into generated JSON.
+json_escape() {
+    printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
 # Update status JSON for external monitoring
 update_status() {
     local loop_count=$1
@@ -161,17 +176,20 @@ update_status() {
     local last_action=$3
     local status=$4
     local exit_reason=${5:-""}
-    
+
+    [[ "$loop_count" =~ ^[0-9]+$ ]] || loop_count=0
+    [[ "$calls_made" =~ ^[0-9]+$ ]] || calls_made=0
+
     cat > "$STATUS_FILE" << STATUSEOF
 {
     "timestamp": "$(date -Iseconds)",
     "loop_count": $loop_count,
     "calls_made_this_hour": $calls_made,
     "max_calls_per_hour": $MAX_CALLS_PER_HOUR,
-    "last_action": "$last_action",
-    "status": "$status",
-    "exit_reason": "$exit_reason",
-    "next_reset": "$(date -d '+1 hour' -Iseconds | cut -d'T' -f2 | cut -d'+' -f1)"
+    "last_action": "$(json_escape "$last_action")",
+    "status": "$(json_escape "$status")",
+    "exit_reason": "$(json_escape "$exit_reason")",
+    "next_reset": "$(date -d '+1 hour' -Iseconds 2>/dev/null | cut -d'T' -f2 | cut -d'+' -f1 || echo "")"
 }
 STATUSEOF
 }
@@ -196,8 +214,11 @@ increment_call_counter() {
     if [[ -f "$CALL_COUNT_FILE" ]]; then
         calls_made=$(cat "$CALL_COUNT_FILE")
     fi
-    
-    ((calls_made++))
+    [[ "$calls_made" =~ ^[0-9]+$ ]] || calls_made=0
+
+    # Arithmetic expansion instead of ((calls_made++)): the latter returns a
+    # non-zero status for the value 0 and would abort the script under set -e.
+    calls_made=$((calls_made + 1))
     echo "$calls_made" > "$CALL_COUNT_FILE"
     echo "$calls_made"
 }
@@ -206,11 +227,12 @@ increment_call_counter() {
 wait_for_reset() {
     local calls_made=$(cat "$CALL_COUNT_FILE" 2>/dev/null || echo "0")
     log_status "WARN" "Rate limit reached ($calls_made/$MAX_CALLS_PER_HOUR). Waiting for reset..."
-    
-    # Calculate time until next hour
+
+    # Calculate time until next hour. 10# avoids octal interpretation of "08"/"09".
     local current_minute=$(date +%M)
     local current_second=$(date +%S)
-    local wait_time=$(((60 - current_minute - 1) * 60 + (60 - current_second)))
+    local wait_time=$(((60 - 10#$current_minute - 1) * 60 + (60 - 10#$current_second)))
+    [[ "$wait_time" -lt 1 ]] && wait_time=1
     
     log_status "INFO" "Sleeping for $wait_time seconds until next hour..."
     
@@ -244,15 +266,16 @@ should_exit_gracefully() {
     local signals=$(cat "$EXIT_SIGNALS_FILE")
     log_status "INFO" "DEBUG: Exit signals content: $signals" >&2
     
-    # Count recent signals (last 5 loops) - with error handling
-    local recent_test_loops
-    local recent_done_signals  
-    local recent_completion_indicators
-    
-    recent_test_loops=$(echo "$signals" | jq '.test_only_loops | length' 2>/dev/null || echo "0")
-    recent_done_signals=$(echo "$signals" | jq '.done_signals | length' 2>/dev/null || echo "0")
-    recent_completion_indicators=$(echo "$signals" | jq '.completion_indicators | length' 2>/dev/null || echo "0")
-    
+    # Read sliding-window counters from the signal file (no jq dependency)
+    local recent_test_loops recent_done_signals recent_completion_indicators
+    recent_test_loops=$(exit_signal_count test_only_loops)
+    recent_done_signals=$(exit_signal_count done_signals)
+    recent_completion_indicators=$(exit_signal_count completion_indicators)
+
+    [[ "$recent_test_loops" =~ ^[0-9]+$ ]] || recent_test_loops=0
+    [[ "$recent_done_signals" =~ ^[0-9]+$ ]] || recent_done_signals=0
+    [[ "$recent_completion_indicators" =~ ^[0-9]+$ ]] || recent_completion_indicators=0
+
     log_status "INFO" "DEBUG: Exit counts - test_loops:$recent_test_loops, done_signals:$recent_done_signals, completion:$recent_completion_indicators" >&2
     
     # Check for exit conditions
@@ -315,110 +338,128 @@ execute_claude_code() {
     log_status "INFO" "⏳ Starting Claude Code execution... (timeout: ${CLAUDE_TIMEOUT_MINUTES}m)"
     
     # Execute Claude Code with the prompt, streaming output
-    if timeout ${timeout_seconds}s $CLAUDE_CODE_CMD < "$PROMPT_FILE" > "$output_file" 2>&1 & 
-    then
-        local claude_pid=$!
-        local progress_counter=0
-        
-        # Show progress while Claude Code is running
-        while kill -0 $claude_pid 2>/dev/null; do
-            progress_counter=$((progress_counter + 1))
-            case $((progress_counter % 4)) in
-                1) progress_indicator="⠋" ;;
-                2) progress_indicator="⠙" ;;
-                3) progress_indicator="⠹" ;;
-                0) progress_indicator="⠸" ;;
-            esac
-            
-            # Get last line from output if available
-            local last_line=""
-            if [[ -f "$output_file" && -s "$output_file" ]]; then
-                last_line=$(tail -1 "$output_file" 2>/dev/null | head -c 80)
-            fi
-            
-            # Update progress file for monitor
-            cat > "$PROGRESS_FILE" << EOF
+    if ! command -v "$CLAUDE_CODE_CMD" > /dev/null 2>&1; then
+        log_status "ERROR" "Claude Code CLI not found: $CLAUDE_CODE_CMD"
+        return 1
+    fi
+
+    # Launch in the background so the monitor can follow progress. A background
+    # launch always reports success, so the real status is collected via wait.
+    : > "$LOOP_MARKER_FILE"
+    timeout "${timeout_seconds}s" "$CLAUDE_CODE_CMD" < "$PROMPT_FILE" > "$output_file" 2>&1 &
+    local claude_pid=$!
+    local progress_counter=0
+
+    # Show progress while Claude Code is running
+    while kill -0 "$claude_pid" 2>/dev/null; do
+        progress_counter=$((progress_counter + 1))
+        case $((progress_counter % 4)) in
+            1) progress_indicator="⠋" ;;
+            2) progress_indicator="⠙" ;;
+            3) progress_indicator="⠹" ;;
+            0) progress_indicator="⠸" ;;
+        esac
+
+        # Get last line from output if available
+        local last_line=""
+        if [[ -f "$output_file" && -s "$output_file" ]]; then
+            last_line=$(tail -1 "$output_file" 2>/dev/null | head -c 80)
+        fi
+
+        # Update progress file for monitor
+        cat > "$PROGRESS_FILE" << EOF
 {
     "status": "executing",
-    "indicator": "$progress_indicator",
+    "indicator": "$(json_escape "$progress_indicator")",
     "elapsed_seconds": $((progress_counter * 10)),
-    "last_output": "$last_line",
+    "last_output": "$(json_escape "$last_line")",
     "timestamp": "$(date '+%Y-%m-%d %H:%M:%S')"
 }
 EOF
-            
-            # Only log if verbose mode is enabled
-            if [[ "$VERBOSE_PROGRESS" == "true" ]]; then
-                if [[ -n "$last_line" ]]; then
-                    log_status "INFO" "$progress_indicator Claude Code: $last_line... (${progress_counter}0s)"
-                else
-                    log_status "INFO" "$progress_indicator Claude Code working... (${progress_counter}0s elapsed)"
-                fi
-            fi
-            
-            sleep 10
-        done
-        
-        # Wait for the process to finish and get exit code
-        wait $claude_pid
-        local exit_code=$?
-        
-        if [ $exit_code -eq 0 ]; then
-            # Only increment counter on successful execution
-            echo "$calls_made" > "$CALL_COUNT_FILE"
-            
-            # Clear progress file
-            echo '{"status": "completed", "timestamp": "'$(date '+%Y-%m-%d %H:%M:%S')'"}' > "$PROGRESS_FILE"
-            
-            log_status "SUCCESS" "✅ Claude Code execution completed successfully"
 
-            # Analyze the response
-            log_status "INFO" "🔍 Analyzing Claude Code response..."
-            analyze_response "$output_file" "$loop_count"
-            local analysis_exit_code=$?
-
-            # Update exit signals based on analysis
-            update_exit_signals
-
-            # Log analysis summary
-            log_analysis_summary
-
-            # Get file change count for circuit breaker
-            local files_changed=$(git diff --name-only 2>/dev/null | wc -l || echo 0)
-            local has_errors="false"
-            if grep -q "error\|Error\|ERROR" "$output_file"; then
-                has_errors="true"
-                log_status "WARN" "Errors detected in output, check: $output_file"
-            fi
-            local output_length=$(wc -c < "$output_file" 2>/dev/null || echo 0)
-
-            # Record result in circuit breaker
-            record_loop_result "$loop_count" "$files_changed" "$has_errors" "$output_length"
-            local circuit_result=$?
-
-            if [[ $circuit_result -ne 0 ]]; then
-                log_status "WARN" "Circuit breaker opened - halting execution"
-                return 3  # Special code for circuit breaker trip
-            fi
-
-            return 0
-        else
-            # Clear progress file on failure
-            echo '{"status": "failed", "timestamp": "'$(date '+%Y-%m-%d %H:%M:%S')'"}' > "$PROGRESS_FILE"
-            
-            # Check if the failure is due to API 5-hour limit
-            if grep -qi "5.*hour.*limit\|limit.*reached.*try.*back\|usage.*limit.*reached" "$output_file"; then
-                log_status "ERROR" "🚫 Claude API 5-hour usage limit reached"
-                return 2  # Special return code for API limit
+        # Only log if verbose mode is enabled
+        if [[ "$VERBOSE_PROGRESS" == "true" ]]; then
+            if [[ -n "$last_line" ]]; then
+                log_status "INFO" "$progress_indicator Claude Code: $last_line... (${progress_counter}0s)"
             else
-                log_status "ERROR" "❌ Claude Code execution failed, check: $output_file"
-                return 1
+                log_status "INFO" "$progress_indicator Claude Code working... (${progress_counter}0s elapsed)"
             fi
         fi
+
+        sleep "$PROGRESS_POLL_SECONDS"
+    done
+
+    # Collect the exit code without tripping set -e
+    local exit_code=0
+    wait "$claude_pid" || exit_code=$?
+
+    if [ "$exit_code" -eq 0 ]; then
+        # Only increment counter on successful execution
+        echo "$calls_made" > "$CALL_COUNT_FILE"
+
+        # Clear progress file
+        echo '{"status": "completed", "timestamp": "'$(date '+%Y-%m-%d %H:%M:%S')'"}' > "$PROGRESS_FILE"
+
+        log_status "SUCCESS" "✅ Claude Code execution completed successfully"
+
+        # Analyze the response
+        log_status "INFO" "🔍 Analyzing Claude Code response..."
+        analyze_response "$output_file" "$loop_count" || true
+
+        # Update exit signals based on analysis
+        update_exit_signals
+
+        # Log analysis summary
+        log_analysis_summary
+
+        # Get file change count for circuit breaker
+        local files_changed=$(count_changed_files)
+        local has_errors="false"
+        if grep -q "error\|Error\|ERROR" "$output_file"; then
+            has_errors="true"
+            log_status "WARN" "Errors detected in output, check: $output_file"
+        fi
+        local output_length=$(wc -c < "$output_file" 2>/dev/null || echo 0)
+
+        # Record result in circuit breaker
+        local circuit_result=0
+        record_loop_result "$loop_count" "$files_changed" "$has_errors" "$output_length" || circuit_result=$?
+
+        if [[ $circuit_result -ne 0 ]]; then
+            log_status "WARN" "Circuit breaker opened - halting execution"
+            return 3  # Special code for circuit breaker trip
+        fi
+
+        return 0
     else
-        log_status "ERROR" "❌ Failed to start Claude Code process"
-        return 1
+        # Clear progress file on failure
+        echo '{"status": "failed", "timestamp": "'$(date '+%Y-%m-%d %H:%M:%S')'"}' > "$PROGRESS_FILE"
+
+        # Check if the failure is due to API 5-hour limit
+        if grep -qi "5.*hour.*limit\|limit.*reached.*try.*back\|usage.*limit.*reached" "$output_file"; then
+            log_status "ERROR" "🚫 Claude API 5-hour usage limit reached"
+            return 2  # Special return code for API limit
+        else
+            log_status "ERROR" "❌ Claude Code execution failed, check: $output_file"
+            return 1
+        fi
     fi
+}
+
+# Count files changed in this loop. Git is preferred; outside a repository we
+# fall back to recently modified files so the circuit breaker still works.
+count_changed_files() {
+    local changed=0
+    if command -v git > /dev/null 2>&1 && git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+        changed=$(git status --porcelain 2>/dev/null | wc -l || echo 0)
+    else
+        changed=$(find . -maxdepth 2 -type f -newer "$LOOP_MARKER_FILE" \
+            -not -name "$LOOP_MARKER_FILE" \
+            -not -path './logs/*' -not -path './.git/*' -not -path './docs/generated/*' \
+            2>/dev/null | wc -l || echo 0)
+    fi
+    [[ "$changed" =~ ^[0-9]+$ ]] || changed=0
+    echo "$changed"
 }
 
 # Cleanup function
@@ -507,9 +548,9 @@ main() {
         local calls_made=$(cat "$CALL_COUNT_FILE" 2>/dev/null || echo "0")
         update_status "$loop_count" "$calls_made" "executing" "running"
         
-        # Execute Claude Code
-        execute_claude_code "$loop_count"
-        local exec_result=$?
+        # Execute Claude Code (capture the status without tripping set -e)
+        local exec_result=0
+        execute_claude_code "$loop_count" || exec_result=$?
         
         if [ $exec_result -eq 0 ]; then
             update_status "$loop_count" "$(cat "$CALL_COUNT_FILE")" "completed" "success"
@@ -617,10 +658,19 @@ while [[ $# -gt 0 ]]; do
             exit 0
             ;;
         -c|--calls)
-            MAX_CALLS_PER_HOUR="$2"
+            if [[ "${2:-}" =~ ^[1-9][0-9]{0,5}$ ]]; then
+                MAX_CALLS_PER_HOUR="$2"
+            else
+                echo "Error: --calls requires a positive integer (1-999999)"
+                exit 1
+            fi
             shift 2
             ;;
         -p|--prompt)
+            if [[ -z "${2:-}" ]]; then
+                echo "Error: --prompt requires a file name"
+                exit 1
+            fi
             PROMPT_FILE="$2"
             shift 2
             ;;
@@ -642,7 +692,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -t|--timeout)
-            if [[ "$2" =~ ^[1-9][0-9]*$ ]] && [[ "$2" -le 120 ]]; then
+            if [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] && [[ "$2" -le 120 ]]; then
                 CLAUDE_TIMEOUT_MINUTES="$2"
             else
                 echo "Error: Timeout must be a positive integer between 1 and 120 minutes"
