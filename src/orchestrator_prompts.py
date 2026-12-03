@@ -18,6 +18,8 @@ KONTEXT (bisheriges Wissen):
 DEINE AUFGABE:
 Erstelle eine vollstaendige Projektplanung fuer das Ralph-System.
 
+WICHTIG: Integriere das bisherige Wissen in die PROMPT.md, damit Claude den Kontext hat!
+
 AUSGABE-FORMAT (EXAKT so, mit den Markern):
 
 ---PROMPT_MD_START---
@@ -31,14 +33,21 @@ AUSGABE-FORMAT (EXAKT so, mit den Markern):
 
 ## Aktuelle Anforderungen
 1. [Anforderung 1]
+2. [Anforderung 2]
+...
 
 ## Technische Vorgaben
 - [Vorgabe 1]
+- [Vorgabe 2]
 
 ## Exit-Kriterien
 Ralph soll stoppen wenn:
 - Alle Tasks in @fix_plan.md erledigt sind
 - Tests erfolgreich laufen
+- [Weitere Kriterien]
+
+## Wichtige Hinweise
+- [Hinweis 1]
 ---PROMPT_MD_END---
 
 ---FIX_PLAN_START---
@@ -47,6 +56,13 @@ Ralph soll stoppen wenn:
 ## Phase 1: [Name]
 - [ ] Task 1 (Prioritaet: HOCH)
 - [ ] Task 2 (Prioritaet: HOCH)
+
+## Phase 2: [Name]
+- [ ] Task 3 (Prioritaet: MITTEL)
+- [ ] Task 4 (Prioritaet: MITTEL)
+
+## Phase 3: [Name]
+- [ ] Task 5 (Prioritaet: NIEDRIG)
 ---FIX_PLAN_END---
 
 Sei praezise, priorisiere sinnvoll, und denke an alle notwendigen Schritte!
