@@ -120,6 +120,21 @@ def test_add_task_emits_event(work, memory):
     assert events[-1]["task"] == "Etwas"
 
 
+def test_add_task_redacts_secrets(work, memory):
+    """A credential in a task must not reach the plan file or the event log.
+
+    @fix_plan.md is embedded verbatim into the LLM prompt, so an unredacted
+    task would send the secret to the provider.
+    """
+    secret = "sk-" + "a" * 24
+    assert service.add_task(f"Nutze Key {secret} hier") == 0
+    plan = (work / "@fix_plan.md").read_text(encoding="utf-8")
+    assert secret not in plan
+    assert "REDACTED" in plan
+    events = (memory / "events.jsonl").read_text(encoding="utf-8")
+    assert secret not in events
+
+
 def test_replan_rejects_non_plan_output(work, llm_reply):
     plan = work / "@fix_plan.md"
     plan.write_text("# Task-Liste\n- [ ] Original\n", encoding="utf-8")

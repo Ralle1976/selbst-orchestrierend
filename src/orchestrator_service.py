@@ -262,7 +262,9 @@ def generate_summary() -> int:
 
 def add_task(task: str) -> int:
     """Add a task to the running session without an LLM round trip."""
-    cleaned = plan_utils.sanitize_task_text(task)
+    # Redact before the text is persisted: @fix_plan.md is embedded verbatim
+    # into the LLM prompts, so a credential in a task would leave the machine.
+    cleaned = io_utils.redact_secrets(plan_utils.sanitize_task_text(task))
     if not cleaned:
         print("ERROR: Aufgabenbeschreibung ist leer", file=sys.stderr)
         return 1
