@@ -1,0 +1,4 @@
+# Development-only dependencies (never needed at runtime).
+# The runtime itself is pure standard library - see requirements.txt.
+pytest>=8.0
+ruff>=0.5

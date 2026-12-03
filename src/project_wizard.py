@@ -11,142 +11,14 @@ Usage:
     python3 project_wizard.py templates      # Show available templates
 """
 
-import json
-import os
 import sys
-from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Dict, List
 
-# Project Templates
-TEMPLATES = {
-    "web_fullstack": {
-        "name": "Web Application (Fullstack)",
-        "description": "Frontend + Backend + Database",
-        "default_stack": {
-            "backend": "Python + FastAPI",
-            "frontend": "React + TypeScript",
-            "database": "PostgreSQL",
-            "auth": "JWT"
-        },
-        "phases": [
-            ("Setup", ["Projektstruktur anlegen", "Dependencies installieren", "Datenbank-Schema erstellen"]),
-            ("Backend", ["API-Endpunkte definieren", "Datenbank-Models erstellen", "Business Logic implementieren"]),
-            ("Auth", ["User-Registration", "Login/Logout", "JWT Token Handling"]),
-            ("Frontend", ["Komponenten erstellen", "API-Integration", "Routing einrichten"]),
-            ("Testing", ["Unit Tests Backend", "Integration Tests", "E2E Tests"]),
-            ("Deployment", ["Docker Setup", "Environment Config", "CI/CD Pipeline"])
-        ],
-        "recommended_agents": ["api-architect", "security-reviewer", "web-app-architect"],
-        "skills": ["orchestrate", "memory"]
-    },
-    "rest_api": {
-        "name": "REST API Service",
-        "description": "Backend-only API service",
-        "default_stack": {
-            "backend": "Python + FastAPI",
-            "database": "PostgreSQL",
-            "docs": "OpenAPI/Swagger"
-        },
-        "phases": [
-            ("Setup", ["Projektstruktur", "Dependencies", "Config Management"]),
-            ("Database", ["Schema Design", "Models", "Migrations"]),
-            ("API", ["Endpunkte implementieren", "Validation", "Error Handling"]),
-            ("Auth", ["Authentication", "Authorization", "Rate Limiting"]),
-            ("Testing", ["Unit Tests", "Integration Tests", "API Tests"]),
-            ("Docs", ["OpenAPI Schema", "README", "Examples"])
-        ],
-        "recommended_agents": ["api-architect", "security-reviewer"],
-        "skills": ["orchestrate"]
-    },
-    "cli_tool": {
-        "name": "CLI Tool",
-        "description": "Command-line application",
-        "default_stack": {
-            "language": "Python",
-            "cli_framework": "Click/Typer",
-            "config": "TOML/YAML"
-        },
-        "phases": [
-            ("Setup", ["Projektstruktur", "CLI Framework Setup", "Config Handling"]),
-            ("Commands", ["Hauptkommandos implementieren", "Subcommands", "Options/Arguments"]),
-            ("Features", ["Core Logic", "Error Handling", "Output Formatting"]),
-            ("UX", ["Help Texts", "Progress Bars", "Colors/Styling"]),
-            ("Testing", ["Unit Tests", "Integration Tests", "CLI Tests"]),
-            ("Distribution", ["PyPI Setup", "Executable Build", "README"])
-        ],
-        "recommended_agents": ["docs-architect"],
-        "skills": ["orchestrate"]
-    },
-    "automation": {
-        "name": "Automation Script",
-        "description": "Workflow automation, scripting",
-        "default_stack": {
-            "language": "Python",
-            "scheduling": "Optional (cron/schedule)",
-            "logging": "loguru"
-        },
-        "phases": [
-            ("Setup", ["Script-Struktur", "Dependencies", "Config"]),
-            ("Core", ["Hauptlogik implementieren", "Error Handling", "Logging"]),
-            ("Integration", ["API-Calls", "File Operations", "Data Processing"]),
-            ("Testing", ["Unit Tests", "Mocks für externe Services"]),
-            ("Deployment", ["Scheduling Setup", "Monitoring", "Alerting"])
-        ],
-        "recommended_agents": [],
-        "skills": ["orchestrate"]
-    }
-}
-
-# Technology Recommendations
-TECH_RECOMMENDATIONS = {
-    "backend": {
-        "Python + FastAPI": "Modern, async, automatische Docs. Empfohlen für APIs.",
-        "Python + Flask": "Einfach, flexibel. Gut für kleinere Projekte.",
-        "Node.js + Express": "JavaScript überall. Großes Ecosystem.",
-        "Go + Gin": "Performance, einfache Deployment. Gut für Microservices.",
-    },
-    "frontend": {
-        "React + TypeScript": "Industriestandard, große Community.",
-        "Vue.js": "Sanfte Lernkurve, gut dokumentiert.",
-        "Svelte": "Kompiliert zu vanilla JS, sehr performant.",
-        "HTMX": "Einfach, serverseitig. Gut für MVPs.",
-    },
-    "database": {
-        "PostgreSQL": "Robust, feature-reich. Empfohlen für Production.",
-        "SQLite": "Eingebettet, kein Server. Perfekt für MVPs.",
-        "MongoDB": "Dokumentenbasiert, flexibles Schema.",
-        "Redis": "In-Memory, Cache, Queues.",
-    }
-}
-
-# Scope Definitions
-SCOPES = {
-    "mvp": {
-        "name": "MVP (Minimal Viable Product)",
-        "description": "Schnell, nur essenzielle Features",
-        "test_coverage": "Basic",
-        "docs": "Minimal",
-        "security": "Basic",
-        "estimated_tasks": "10-15"
-    },
-    "standard": {
-        "name": "Standard",
-        "description": "Solide Basis mit Tests und Docs",
-        "test_coverage": "70%+",
-        "docs": "README + API Docs",
-        "security": "Standard Practices",
-        "estimated_tasks": "20-30"
-    },
-    "production": {
-        "name": "Production-Ready",
-        "description": "Vollständig mit Security, Monitoring, CI/CD",
-        "test_coverage": "90%+",
-        "docs": "Vollständig",
-        "security": "Security Review",
-        "estimated_tasks": "40+"
-    }
-}
+import orchestrator_io as io_utils
+from orchestrator_config import MAX_PLAN_BYTES, MAX_PROMPT_BYTES
+from orchestrator_templates import SCOPES, TECH_RECOMMENDATIONS, TEMPLATES
 
 
 def print_banner():
@@ -159,7 +31,7 @@ def print_banner():
 
 
 def ask_choice(question: str, options: List[str], allow_multiple: bool = False) -> List[int]:
-    """Interactive choice selection."""
+    """Interactive choice selection. EOF aborts cleanly instead of raising."""
     print(f"\n{question}")
     for i, opt in enumerate(options, 1):
         print(f"  {i}. {opt}")
@@ -170,37 +42,60 @@ def ask_choice(question: str, options: List[str], allow_multiple: bool = False) 
     while True:
         try:
             answer = input("\nAuswahl: ").strip()
+        except EOFError:
+            raise SystemExit("Abbruch: keine Eingabe verfuegbar (nicht-interaktiver Modus)")
+        try:
             if allow_multiple:
-                indices = [int(x.strip()) - 1 for x in answer.split(",")]
+                indices = [int(x.strip()) - 1 for x in answer.split(",") if x.strip()]
             else:
                 indices = [int(answer) - 1]
 
-            if all(0 <= i < len(options) for i in indices):
+            if indices and all(0 <= i < len(options) for i in indices):
                 return indices
-            print("Ungültige Auswahl, bitte erneut versuchen.")
+            print("Ungueltige Auswahl, bitte erneut versuchen.")
         except ValueError:
             print("Bitte Zahlen eingeben.")
 
 
 def ask_text(question: str, default: str = "") -> str:
-    """Ask for text input."""
+    """Ask for text input (bounded, EOF-safe)."""
     prompt = f"\n{question}"
     if default:
         prompt += f" [{default}]"
     prompt += ": "
 
-    answer = input(prompt).strip()
+    try:
+        answer = input(prompt).strip()
+    except EOFError:
+        raise SystemExit("Abbruch: keine Eingabe verfuegbar (nicht-interaktiver Modus)")
+    answer = answer[:200]
     return answer if answer else default
+
+
+def _scope(config: Dict) -> Dict:
+    """Resolve the scope preset, falling back to MVP for unknown values."""
+    return SCOPES.get(config.get("scope", "mvp"), SCOPES["mvp"])
+
+
+def _write_output_file(path: Path, content: str, max_bytes: int) -> None:
+    """Write generated files atomically; keep one .bak of prior content."""
+    if path.exists() and path.stat().st_size > 0:
+        previous = io_utils.read_text_limited(path, max_bytes)
+        if previous:
+            io_utils.atomic_write_text(path.with_name(path.name + ".bak"), previous, max_bytes)
+            print(f"   (Backup: {path.name}.bak)")
+    io_utils.atomic_write_text(path, content, max_bytes)
 
 
 def generate_prompt_md(config: Dict) -> str:
     """Generate PROMPT.md content."""
-    template = TEMPLATES.get(config["template"], TEMPLATES["rest_api"])
+    template = TEMPLATES.get(config.get("template", "rest_api"), TEMPLATES["rest_api"])
+    scope = _scope(config)
 
-    content = f"""# {config['name']}
+    content = f"""# {config.get('name', 'my-project')}
 
 ## Ziel
-{config['description']}
+{config.get('description', '')}
 
 ## Technologie-Stack
 """
@@ -208,26 +103,26 @@ def generate_prompt_md(config: Dict) -> str:
     for key, value in config.get("stack", template["default_stack"]).items():
         content += f"- **{key.title()}:** {value}\n"
 
-    content += f"""
+    content += """
 ## Anforderungen
 """
     for feature in config.get("features", []):
         content += f"- {feature}\n"
 
     content += f"""
-## Scope: {SCOPES[config.get('scope', 'mvp')]['name']}
-- Test Coverage: {SCOPES[config.get('scope', 'mvp')]['test_coverage']}
-- Dokumentation: {SCOPES[config.get('scope', 'mvp')]['docs']}
-- Geschätzte Tasks: {SCOPES[config.get('scope', 'mvp')]['estimated_tasks']}
+## Scope: {scope['name']}
+- Test Coverage: {scope['test_coverage']}
+- Dokumentation: {scope['docs']}
+- Geschaetzte Tasks: {scope['estimated_tasks']}
 
 ## Empfohlene Agents/Skills
 """
 
-    content += "- **Orchestrierung:** `orchestrate analyze` bei Blockern, `orchestrate replan` bei Änderungen\n"
+    content += "- **Orchestrierung:** `orchestrate analyze` bei Blockern, `orchestrate replan` bei Aenderungen\n"
     for agent in template.get("recommended_agents", []):
-        content += f"- **{agent}:** Für spezialisierte Aufgaben\n"
+        content += f"- **{agent}:** Fuer spezialisierte Aufgaben\n"
 
-    content += f"""
+    content += """
 ## Exit-Kriterien
 Ralph soll stoppen wenn:
 - Alle Tasks in @fix_plan.md erledigt [x]
@@ -236,7 +131,7 @@ Ralph soll stoppen wenn:
 
 ## Wichtige Hinweise
 - Bei Blockern: `orchestrate stuck "Beschreibung"`
-- Nach 10+ Tasks: `orchestrate analyze` für Fortschrittscheck
+- Nach 10+ Tasks: `orchestrate analyze` fuer Fortschrittscheck
 - Session speichern: `orchestrate summary`
 """
 
@@ -245,13 +140,14 @@ Ralph soll stoppen wenn:
 
 def generate_fix_plan_md(config: Dict) -> str:
     """Generate @fix_plan.md content."""
-    template = TEMPLATES.get(config["template"], TEMPLATES["rest_api"])
-    scope = config.get("scope", "mvp")
+    template = TEMPLATES.get(config.get("template", "rest_api"), TEMPLATES["rest_api"])
+    scope_key = config.get("scope", "mvp") if config.get("scope") in SCOPES else "mvp"
+    scope = SCOPES[scope_key]
 
-    content = f"""# {config['name']} - Task-Liste
+    content = f"""# {config.get('name', 'my-project')} - Task-Liste
 
 Generiert: {datetime.now().strftime('%Y-%m-%d %H:%M')}
-Scope: {SCOPES[scope]['name']}
+Scope: {scope['name']}
 
 """
 
@@ -262,18 +158,18 @@ Scope: {SCOPES[scope]['name']}
         content += "\n"
 
     # Add scope-specific tasks
-    if scope in ["standard", "production"]:
+    if scope_key in ["standard", "production"]:
         content += "## Phase: Quality Assurance\n"
-        content += "- [ ] Code Review durchführen\n"
+        content += "- [ ] Code Review durchfuehren\n"
         content += "- [ ] Security Check\n"
-        if scope == "production":
+        if scope_key == "production":
             content += "- [ ] Performance Optimierung\n"
             content += "- [ ] Load Testing\n"
             content += "- [ ] Monitoring Setup\n"
         content += "\n"
 
     content += "## Phase: Finalisierung\n"
-    content += "- [ ] Dokumentation vervollständigen\n"
+    content += "- [ ] Dokumentation vervollstaendigen\n"
     content += "- [ ] README aktualisieren\n"
     content += "- [ ] Final Cleanup\n"
 
@@ -350,8 +246,8 @@ def interactive_wizard():
     fix_plan_content = generate_fix_plan_md(config)
 
     # Write files
-    Path("PROMPT.md").write_text(prompt_content)
-    Path("@fix_plan.md").write_text(fix_plan_content)
+    _write_output_file(Path("PROMPT.md"), prompt_content, MAX_PROMPT_BYTES)
+    _write_output_file(Path("@fix_plan.md"), fix_plan_content, MAX_PLAN_BYTES)
 
     print("\n✅ Dateien erstellt:")
     print("   • PROMPT.md")
@@ -389,8 +285,8 @@ def quick_setup(description: str):
     prompt_content = generate_prompt_md(config)
     fix_plan_content = generate_fix_plan_md(config)
 
-    Path("PROMPT.md").write_text(prompt_content)
-    Path("@fix_plan.md").write_text(fix_plan_content)
+    _write_output_file(Path("PROMPT.md"), prompt_content, MAX_PROMPT_BYTES)
+    _write_output_file(Path("@fix_plan.md"), fix_plan_content, MAX_PLAN_BYTES)
 
     print("✅ Quick Setup erstellt!")
     print("\nFür bessere Ergebnisse nutze:")
@@ -413,6 +309,10 @@ def show_templates():
 
 
 def main():
+    import orchestrator_cli_client as llm
+
+    llm.ensure_utf8_stdio()
+
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(1)

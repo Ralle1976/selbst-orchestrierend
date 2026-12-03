@@ -35,22 +35,17 @@ Ralph Import - Convert PRDs to Ralph Format
 Usage: $0 <source-file> [project-name]
 
 Arguments:
-    source-file     Path to your PRD/specification file (any format)
-    project-name    Name for the new Ralph project (optional, defaults to filename)
+    source-file     Path to your PRD/specification file (within the current directory tree)
+    project-name    Name for the new Ralph project (letters, digits, . _ - ; optional)
 
 Examples:
     $0 my-app-prd.md
     $0 requirements.txt my-awesome-app
     $0 project-spec.json
-    $0 design-doc.docx webapp
 
 Supported formats:
-    - Markdown (.md)
-    - Text files (.txt)
-    - JSON (.json)
-    - Word documents (.docx)
-    - PDFs (.pdf)
-    - Any text-based format
+    - Markdown (.md), text (.txt), JSON (.json), and any other text format
+    - Binary formats (.docx, .pdf) must be converted to text first
 
 The command will:
 1. Create a new Ralph project
@@ -60,6 +55,32 @@ The command will:
    - specs/ (technical specifications)
 
 HELPEOF
+}
+
+# Reject absolute paths and traversal segments before any file operation.
+validate_source_file() {
+    local source_file=$1
+    case "$source_file" in
+        /*|~*|[A-Za-z]:*|*..*)
+            log "ERROR" "Source file must be a relative path inside the current directory: $source_file"
+            return 1
+            ;;
+    esac
+    if [[ ! -f "$source_file" ]]; then
+        log "ERROR" "Source file does not exist: $source_file"
+        return 1
+    fi
+    return 0
+}
+
+# Project names become directory names - allow a conservative character set only.
+validate_project_name() {
+    local project_name=$1
+    if [[ ! "$project_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+        log "ERROR" "Invalid project name (allowed: letters, digits, . _ -, max 64): $project_name"
+        return 1
+    fi
+    return 0
 }
 
 # Check dependencies
@@ -221,28 +242,31 @@ main() {
         show_help
         exit 1
     fi
-    
-    if [[ ! -f "$source_file" ]]; then
-        log "ERROR" "Source file does not exist: $source_file"
-        exit 1
-    fi
-    
+
+    validate_source_file "$source_file" || exit 1
+
     # Default project name from filename
     if [[ -z "$project_name" ]]; then
         project_name=$(basename "$source_file" | sed 's/\.[^.]*$//')
     fi
-    
+
+    validate_project_name "$project_name" || exit 1
+
     log "INFO" "Converting PRD: $source_file"
     log "INFO" "Project name: $project_name"
-    
+
     check_dependencies
-    
-    # Create project directory
+
+    # Create project directory (refuses to clobber an existing directory)
+    if [[ -e "$project_name" ]]; then
+        log "ERROR" "Target directory already exists: $project_name"
+        exit 1
+    fi
     log "INFO" "Creating Ralph project: $project_name"
     ralph-setup "$project_name"
     cd "$project_name"
-    
-    # Copy source file to project
+
+    # Copy source file into the project (path was validated above)
     cp "../$source_file" .
     
     # Run conversion

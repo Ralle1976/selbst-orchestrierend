@@ -55,14 +55,25 @@ show_banner() {
     echo ""
 }
 
+# PID-Datei sicher lesen: nur positive Ganzzahlen, sonst leer
+read_pid_file() {
+    local pid_file="$1"
+    local raw
+    raw=$(cat "$pid_file" 2>/dev/null | tr -d '[:space:]')
+    if [[ "$raw" =~ ^[0-9]{1,7}$ ]] && [[ "$raw" -gt 1 ]]; then
+        echo "$raw"
+    fi
+}
+
 # Daemon starten
 start_daemon() {
     if [ -f "$DAEMON_PID_FILE" ]; then
-        OLD_PID=$(cat "$DAEMON_PID_FILE")
-        if kill -0 "$OLD_PID" 2>/dev/null; then
+        OLD_PID=$(read_pid_file "$DAEMON_PID_FILE")
+        if [[ -n "$OLD_PID" ]] && kill -0 "$OLD_PID" 2>/dev/null; then
             log "Consolidator Daemon läuft bereits (PID: $OLD_PID)"
             return 0
         fi
+        rm -f "$DAEMON_PID_FILE"
     fi
 
     log "Starte Consolidator Daemon..."
@@ -74,7 +85,12 @@ start_daemon() {
 # Daemon stoppen
 stop_daemon() {
     if [ -f "$DAEMON_PID_FILE" ]; then
-        PID=$(cat "$DAEMON_PID_FILE")
+        PID=$(read_pid_file "$DAEMON_PID_FILE")
+        if [[ -z "$PID" ]]; then
+            rm -f "$DAEMON_PID_FILE"
+            warn "PID-Datei ungültig - Signal abgelehnt"
+            return 0
+        fi
         if kill -0 "$PID" 2>/dev/null; then
             kill "$PID"
             rm -f "$DAEMON_PID_FILE"
@@ -138,12 +154,10 @@ suggest_next() {
 start_watch() {
     WATCH_PID_FILE="$MEMORY_DIR/.orchestrator_watch.pid"
 
-    if [ -f "$WATCH_PID_FILE" ]; then
-        OLD_PID=$(cat "$WATCH_PID_FILE")
-        if kill -0 "$OLD_PID" 2>/dev/null; then
-            log "Watch Daemon läuft bereits (PID: $OLD_PID)"
-            return 0
-        fi
+    OLD_PID=$(python3 "$ORCHESTRATOR" watch --status 2>/dev/null | head -1)
+    if [[ -n "$OLD_PID" ]] && [[ "$OLD_PID" =~ ^[0-9]+$ ]] && kill -0 "$OLD_PID" 2>/dev/null; then
+        log "Watch Daemon läuft bereits (PID: $OLD_PID)"
+        return 0
     fi
 
     log "Starte Orchestrator Watch Daemon..."
