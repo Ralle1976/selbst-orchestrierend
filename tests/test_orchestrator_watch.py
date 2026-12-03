@@ -41,6 +41,18 @@ def test_stalled_for_is_never_negative():
     assert state.stalled_for(50.0) == 0.0
 
 
+def test_stall_reports_the_measured_duration():
+    """observe() pushes the timer forward, so the duration is captured before.
+
+    Without the separate counter the caller would always read 0 seconds and
+    the daemon would lose the one number it is built to report.
+    """
+    state = watch.WatchState("h", 0.0, threshold=10, max_interventions=3)
+    assert state.observe("h", 45.0) == watch.STALL
+    assert state.last_stall_duration() == 45.0
+    assert state.last_stall_duration() > 0
+
+
 def test_file_hash_detects_content_change(work):
     path = work / "plan.md"
     path.write_text("a", encoding="utf-8")

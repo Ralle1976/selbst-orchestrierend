@@ -52,6 +52,7 @@ class WatchState:
         self.threshold = threshold
         self.max_interventions = max_interventions
         self.interventions = 0
+        self.last_stall_seconds = 0.0
 
     def observe(self, current_hash: str, now: float) -> Optional[str]:
         """Advance the state machine. Returns CHANGE, STALL, ESCALATE or None."""
@@ -65,6 +66,10 @@ class WatchState:
         if stalled_for <= self.threshold:
             return None
 
+        # Remember the measured duration before the timer is reset. The caller
+        # reads it right after observe(), and a plain stalled_for() call would
+        # always report 0 because the timer was just pushed forward.
+        self.last_stall_seconds = stalled_for
         self.last_change_time = now
         self.interventions += 1
         if self.interventions >= self.max_interventions:
@@ -73,6 +78,10 @@ class WatchState:
 
     def stalled_for(self, now: float) -> float:
         return max(now - self.last_change_time, 0.0)
+
+    def last_stall_duration(self) -> float:
+        """Duration of the most recent stall, measured before the timer reset."""
+        return self.last_stall_seconds
 
 
 # --- Hint file -------------------------------------------------------------
@@ -300,9 +309,10 @@ def run_watch_daemon(
                     print(f"[{stamp}] Aenderung erkannt in @fix_plan.md")
                     clear_hint()
                 elif action == STALL:
-                    print(f"[{stamp}] WARN: Stillstand erkannt ({int(state.stalled_for(clock()))}s)")
+                    stall_seconds = state.last_stall_duration()
+                    print(f"[{stamp}] WARN: Stillstand erkannt ({int(stall_seconds)}s)")
                     print(f"  -> Intervention {state.interventions}/{state.max_interventions}")
-                    intervene_stall(state.stalled_for(clock()))
+                    intervene_stall(stall_seconds)
                 elif action == ESCALATE:
                     print(f"[{stamp}] WARN: Stillstand erkannt - Eskalation")
                     print("  -> Fuehre vollstaendige Neuplanung durch...")
