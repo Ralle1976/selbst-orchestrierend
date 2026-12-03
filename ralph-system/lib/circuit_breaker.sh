@@ -52,9 +52,11 @@ record_loop_result() {
     local has_errors=${3:-false}
     local output_length=${4:-0}
 
-    for value in "$files_changed" "$output_length"; do
-        [[ "$value" =~ ^[0-9]+$ ]] || value=0
-    done
+    # Sanitise each value in place: the loop variable of a for loop is a copy,
+    # so writing back into it would leave the caller's variables untouched and
+    # let a non-numeric value reach the arithmetic below.
+    [[ "$files_changed" =~ ^[0-9]+$ ]] || files_changed=0
+    [[ "$output_length" =~ ^[0-9]+$ ]] || output_length=0
 
     local state no_progress errors loops
     state=$(cb_field state "CLOSED")

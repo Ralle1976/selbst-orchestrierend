@@ -4,6 +4,7 @@ Skipped automatically when no bash is available (e.g. plain Windows CI without
 Git Bash). Everything runs offline against temporary directories.
 """
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -96,6 +97,26 @@ def test_circuit_breaker_errors_trip_breaker(tmp_path):
     result = run_bash(["-c", script], tmp_path)
     assert "NOT-TRIPPED" not in result.stdout
     assert "state:       OPEN" in result.stdout
+
+
+def test_circuit_breaker_sanitises_non_numeric_counters(tmp_path):
+    """A non-numeric counter must not reach the history JSON unquoted.
+
+    The sanitising loop used to write into its own loop variable, so the raw
+    value survived and landed unquoted in the JSON line.
+    """
+    script = f"""
+    set -e
+    source "{posix(RALPH / 'lib' / 'circuit_breaker.sh')}"
+    init_circuit_breaker
+    record_loop_result 1 abc false 500 || true
+    """
+    result = run_bash(["-c", script], tmp_path)
+    assert result.returncode == 0, result.stderr
+    history = (tmp_path / ".circuit_breaker_history").read_text(encoding="utf-8")
+    record = json.loads(history.strip().splitlines()[-1])
+    assert record["files_changed"] == 0
+    assert record["output_length"] == 500
 
 
 def test_circuit_breaker_handles_corrupt_state(tmp_path):
@@ -288,6 +309,24 @@ def test_install_is_idempotent(tmp_path):
     args = [posix(RALPH / "install.sh"), "--home", posix(home), "--bin", posix(bin_dir)]
     assert run_bash(args, tmp_path).returncode == 0
     assert run_bash(args, tmp_path).returncode == 0
+
+
+def test_install_escapes_quotes_in_the_wrapper_path(tmp_path):
+    """A quote in the install path must not break the generated wrapper."""
+    home = tmp_path / 'ralph"home'
+    bin_dir = tmp_path / "bin"
+    # The paths go through the environment: on Windows the MSYS runtime mangles
+    # arguments that contain a quote and would swallow the next option.
+    result = run_bash(
+        [posix(RALPH / "install.sh")],
+        tmp_path,
+        extra_env={"RALPH_HOME": posix(home), "RALPH_BIN_DIR": posix(bin_dir)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    wrapper = (bin_dir / "ralph").read_text(encoding="utf-8")
+    assert '\\"' in wrapper
+    # The wrapper still has to be valid bash.
+    assert run_bash(["-n", posix(bin_dir / "ralph")], tmp_path).returncode == 0
 
 
 def test_monitor_renders_dashboard(tmp_path):

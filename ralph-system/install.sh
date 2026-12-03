@@ -59,7 +59,11 @@ chmod +x "$RALPH_HOME"/*.sh
 write_wrapper() {
     local name=$1
     local target=$2
-    printf '#!/bin/bash\nexec "%s" "$@"\n' "$target" > "$RALPH_BIN_DIR/$name"
+    # Escape the path for the double-quoted exec argument, so a quote or a
+    # backslash in RALPH_HOME cannot produce a broken wrapper.
+    local escaped=${target//\\/\\\\}
+    escaped=${escaped//\"/\\\"}
+    printf '#!/bin/bash\nexec "%s" "$@"\n' "$escaped" > "$RALPH_BIN_DIR/$name"
     chmod +x "$RALPH_BIN_DIR/$name"
 }
 
