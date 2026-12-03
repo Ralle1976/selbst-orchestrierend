@@ -153,6 +153,13 @@ reproduced exactly by the broken run, because the checker validates leaks and
 not content. Following the report as written produces the merge conflict and
 the nine deleted files described above.
 
+The tool's own test suite does not cover this: `tests/test_rewrite_commit_identity.py`
+is genuine work — it builds real git repositories and asserts on real git
+plumbing, including that the tree and the commit message survive the rewrite —
+but every case uses a range whose base is also the rewritten commit's
+original parent. The divergent case, where the base has moved on since the
+branch was cut, is not exercised.
+
 ## Non-blocking findings
 
 ### N1 — `ralph-system/install.sh` is not executable (medium)
