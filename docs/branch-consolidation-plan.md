@@ -144,6 +144,15 @@ hygiene check, never a content-preservation check. **Use the range that
 starts at the original parent** (`bff8d30..<branch>`), which keeps the
 parent and the tree intact; see the procedure below.
 
+This is worth calling out because the QA report shipped on branch
+`mx6lq3ey` (`docs/branch-consolidation-qa.md`, section B-1) documents the
+broken invocation as the verified remedy — `--range
+main..fleet/selbst-orchestrierend-qa-hardening --apply` — and quotes the
+tool's `Hygiene check PASSED` output as proof that it worked. That output is
+reproduced exactly by the broken run, because the checker validates leaks and
+not content. Following the report as written produces the merge conflict and
+the nine deleted files described above.
+
 ## Non-blocking findings
 
 ### N1 — `ralph-system/install.sh` is not executable (medium)
