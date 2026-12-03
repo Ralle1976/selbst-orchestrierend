@@ -23,10 +23,7 @@ import orchestrator_cli_client as llm
 import orchestrator_config as config
 import orchestrator_io as io_utils
 
-GEMINI_TIER = os.getenv("GEMINI_TIER", "pro")
-
-# Shorter interval for Pro users (more API headroom).
-MIN_INTERVAL_SECONDS = 300 if GEMINI_TIER == "pro" else 900
+GEMINI_TIER = config.GEMINI_TIER
 
 
 def _cli_dir() -> Path:
@@ -371,6 +368,22 @@ def daemon_mode(max_iterations: int = 0, sleep_fn=time.sleep) -> int:
     return iterations
 
 
+# Outcomes that mean "nothing to do" rather than "consolidation failed".
+NO_OP_OUTCOMES = ("No consolidation needed", "No events file", "No new events")
+
+
+def exit_code_for(success: bool, message: str) -> int:
+    """Map a consolidation outcome to a process exit code.
+
+    Having nothing to consolidate is not a failure, but a missing or failing
+    provider is: cron jobs and CI steps must notice a broken consolidation
+    instead of silently reporting success.
+    """
+    if success or message in NO_OP_OUTCOMES:
+        return 0
+    return 1
+
+
 def main(argv=None) -> int:
     args = list(sys.argv if argv is None else argv)
     if len(args) < 2:
@@ -379,13 +392,15 @@ def main(argv=None) -> int:
 
     cmd = args[1]
     if cmd == "run":
-        _success, message = consolidate_with_fallback()
+        success, message = consolidate_with_fallback()
         print(message)
+        return exit_code_for(success, message)
     elif cmd == "force":
         _memory_dir().mkdir(parents=True, exist_ok=True)
         _flag_file().touch()
-        _success, message = consolidate_with_fallback()
+        success, message = consolidate_with_fallback()
         print(message)
+        return exit_code_for(success, message)
     elif cmd == "daemon":
         daemon_mode()
     elif cmd == "status":

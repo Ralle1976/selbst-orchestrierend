@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import multi_provider_consolidator as mpc
+import orchestrator_config as config
 
 
 @pytest.fixture
@@ -242,6 +243,19 @@ def test_daemon_is_bounded(memory):
     assert iterations == 2
 
 
+def test_consolidation_cadence_matches_documented_five_minutes():
+    """The README promises a 5 minute cadence for Pro subscribers."""
+    assert config.consolidation_interval("pro") == 300
+    assert config.consolidation_interval("free") == 900
+
+
+def test_daemon_sleeps_for_the_configured_cadence(monkeypatch):
+    slept = []
+    monkeypatch.setattr(config, "CONSOLIDATOR_INTERVAL_SECONDS", 7)
+    mpc.daemon_mode(max_iterations=1, sleep_fn=slept.append)
+    assert slept == [7]
+
+
 def test_daemon_processes_flag(provider_cli, memory, monkeypatch):
     (memory / ".needs_consolidation").touch()
     (memory / "events.jsonl").write_text('{"action":"a"}\n', encoding="utf-8")
@@ -259,3 +273,25 @@ def test_force_command_creates_flag(provider_cli, memory, monkeypatch, capsys):
 def test_unknown_command_returns_error(capsys):
     assert mpc.main(["mpc.py", "wat"]) == 1
     assert "Usage" in capsys.readouterr().out
+
+
+# --- Exit codes ------------------------------------------------------------
+def test_run_without_new_events_is_not_an_error(memory):
+    """Nothing to consolidate is a no-op, not a failure."""
+    assert mpc.main(["mpc.py", "run"]) == 0
+
+
+def test_run_without_a_provider_is_an_error(memory, monkeypatch):
+    """A consolidation that could not run must not report success."""
+    (memory / ".needs_consolidation").touch()
+    (memory / "events.jsonl").write_text('{"action":"a"}\n', encoding="utf-8")
+    monkeypatch.setattr(mpc, "select_provider", lambda: (None, "No providers available"))
+    assert mpc.main(["mpc.py", "run"]) == 1
+
+
+def test_exit_code_mapping():
+    assert mpc.exit_code_for(True, "Consolidated with gemini") == 0
+    assert mpc.exit_code_for(False, "No consolidation needed") == 0
+    assert mpc.exit_code_for(False, "No new events") == 0
+    assert mpc.exit_code_for(False, "All providers failed") == 1
+    assert mpc.exit_code_for(False, "No provider available: none") == 1

@@ -165,8 +165,10 @@ log_status() {
 }
 
 # Escape a value for safe embedding into generated JSON.
+# Newlines and carriage returns are escaped (not just dropped) so that a
+# multi-line value can never produce an unparsable status file.
 json_escape() {
-    printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'
+    printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037' | sed 's/\\/\\\\/g; s/"/\\"/g; s/\r/\\r/g; s/\n/\\n/g'
 }
 
 # Update status JSON for external monitoring

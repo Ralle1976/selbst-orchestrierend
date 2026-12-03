@@ -150,8 +150,10 @@ python3 ~/.claude-memory/gemini_orchestrator.py "$@"' > ~/.local/bin/orchestrate
 echo '#!/bin/bash
 python3 ~/.claude-memory/memory_interface.py "$@"' > ~/.local/bin/memory
 echo '#!/bin/bash
+python3 ~/.claude-memory/project_wizard.py "$@"' > ~/.local/bin/project-wizard
+echo '#!/bin/bash
 ~/.claude-memory/claude_start.sh "$@"' > ~/.local/bin/claude-start
-chmod +x ~/.local/bin/{orchestrate,memory,claude-start}
+chmod +x ~/.local/bin/{orchestrate,memory,project-wizard,claude-start}
 
 # Ensure ~/.local/bin is in PATH
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
@@ -258,6 +260,7 @@ orchestrate stuck "error description" # Get help with blockers
 orchestrate summary                   # Generate session summary
 orchestrate next                      # Suggest next action
 orchestrate watch                     # Start watch daemon (monitors Ralph)
+orchestrate watch --status            # Show watch daemon status
 orchestrate watch --stop              # Stop watch daemon
 orchestrate hint                      # Read current orchestrator hint
 ```
@@ -562,8 +565,10 @@ python3 ~/.claude-memory/gemini_orchestrator.py "$@"' > ~/.local/bin/orchestrate
 echo '#!/bin/bash
 python3 ~/.claude-memory/memory_interface.py "$@"' > ~/.local/bin/memory
 echo '#!/bin/bash
+python3 ~/.claude-memory/project_wizard.py "$@"' > ~/.local/bin/project-wizard
+echo '#!/bin/bash
 ~/.claude-memory/claude_start.sh "$@"' > ~/.local/bin/claude-start
-chmod +x ~/.local/bin/{orchestrate,memory,claude-start}
+chmod +x ~/.local/bin/{orchestrate,memory,project-wizard,claude-start}
 
 # Sicherstellen dass ~/.local/bin im PATH ist
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
@@ -670,6 +675,7 @@ orchestrate stuck "Fehlerbeschreibung"    # Hilfe bei Blockern
 orchestrate summary                       # Session-Zusammenfassung erstellen
 orchestrate next                          # Nächste Aktion vorschlagen
 orchestrate watch                         # Watch-Daemon starten
+orchestrate watch --status                # Watch-Daemon Status anzeigen
 orchestrate watch --stop                  # Watch-Daemon stoppen
 orchestrate hint                          # Aktuellen Hint lesen
 ```

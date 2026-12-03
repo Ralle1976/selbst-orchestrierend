@@ -173,7 +173,21 @@ def list_working_tree_files(root: pathlib.Path) -> list[pathlib.Path]:
                 files.append(p)
         return sorted(files)
     except Exception:
-        skip_dirs = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+        # No git available (zip download, plain copy): walk the tree ourselves.
+        # Tool caches are skipped, mirroring what .gitignore excludes in a real
+        # checkout - otherwise cached test ids trip the secret patterns.
+        skip_dirs = {
+            ".git",
+            ".mypy_cache",
+            ".nox",
+            ".pytest_cache",
+            ".ruff_cache",
+            ".tox",
+            ".venv",
+            "__pycache__",
+            "node_modules",
+            "venv",
+        }
         files = []
         for p in sorted(root.rglob("*")):
             if any(part in skip_dirs for part in p.parts):

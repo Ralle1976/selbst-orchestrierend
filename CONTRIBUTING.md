@@ -14,9 +14,11 @@ Contributions are welcome when kept focused, verifiable, and clean.
 5. **Verify before opening a PR:**
    - Include reproduction steps or test verification for bug fixes and new behavior.
    - Follow the existing code style and formatting in the touched files.
-   - Run the tests and the repository hygiene check and ensure both pass (`0 findings`). CI runs the same commands; `--commits` also covers the working tree and the commit messages:
+   - Run the test suite and the linter; both must be green. CI runs the same commands, and the hygiene check must report `0 findings`:
      ```bash
+     pip install -r requirements-dev.txt
      python -m pytest
+     python -m ruff check .
      python scripts/check_public_hygiene.py --commits origin/main..HEAD
      ```
    - Audit every commit and file reachable from any ref before merging a branch that was created on another machine:
@@ -27,4 +29,4 @@ Contributions are welcome when kept focused, verifiable, and clean.
 
 ## Review Gate
 
-All pull requests require maintainer review (`@Ralle1976`) and passing CI checks (hygiene and tests) before merge.
+All pull requests require maintainer review (`@Ralle1976`) and passing CI checks (test suite, lint, hygiene) before merge.

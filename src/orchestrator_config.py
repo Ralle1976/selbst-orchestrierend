@@ -27,9 +27,12 @@ MAX_JSONL_TAIL = 500
 # --- Runtime limits --------------------------------------------------------
 LLM_TIMEOUT_SECONDS = 180
 CONSOLIDATOR_TIMEOUT_SECONDS = 180
-CONSOLIDATOR_INTERVAL_SECONDS = 1800
 WATCH_STALL_INTERVENTIONS = 3
 MAX_EVENT_COUNT = 100_000
+
+# Subscription tier: "pro" or "free". Drives the provider daily limits and the
+# consolidation cadence (the README documents a 5 minute cadence for Pro).
+GEMINI_TIER = os.getenv("GEMINI_TIER", "pro")
 
 
 def _int_env(name: str, default: int) -> int:
@@ -52,6 +55,18 @@ def _path_env(name: str, default: Path) -> Path:
 
 MEMORY_DIR = _path_env("ORCHESTRATOR_MEMORY_DIR", Path.home() / ".claude-memory")
 CLI_DIR = _path_env("ORCHESTRATOR_CLI_DIR", Path.home() / ".claude" / "commands")
+
+# Pro subscriptions have the headroom for the documented 5 minute consolidation
+# cadence; the free tier polls every 15 minutes instead.
+def consolidation_interval(tier: str = GEMINI_TIER) -> int:
+    """Return the consolidation cadence in seconds for a subscription tier."""
+    return 300 if tier == "pro" else 900
+
+
+CONSOLIDATOR_INTERVAL_SECONDS = _int_env(
+    "ORCHESTRATOR_CONSOLIDATOR_INTERVAL",
+    consolidation_interval(),
+)
 
 EVENTS_FILE = MEMORY_DIR / "events.jsonl"
 KNOWLEDGE_FILE = MEMORY_DIR / "knowledge.json"
