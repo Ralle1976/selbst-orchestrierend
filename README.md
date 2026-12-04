@@ -211,6 +211,7 @@ before the first command fails instead of after.
 |---------|---------------|--------------|
 | `orchestrate init "..."` | No | Gemini creates PROMPT.md + @fix_plan.md |
 | `orchestrate template` | No | Shows the plan format the model is asked to produce |
+| `orchestrate selftest` | No | Runs the whole loop offline against the bundled provider stand-in |
 | `orchestrate watch &` | No | Runs in background (`&`), monitors for stalls |
 | `ralph --monitor` | No | Opens tmux, starts Claude in controlled loop |
 
@@ -670,6 +671,7 @@ aber vor dem ersten fehlschlagenden Befehl statt danach.
 |--------|-----------------|--------------|
 | `orchestrate init "..."` | Nein | Gemini erstellt PROMPT.md + @fix_plan.md |
 | `orchestrate template` | Nein | Zeigt das Plan-Format, das das Modell erzeugen soll |
+| `orchestrate selftest` | Nein | Führt den ganzen Ablauf offline gegen den mitgelieferten Provider-Stand-in aus |
 | `orchestrate watch &` | Nein | Läuft im Hintergrund (`&`), überwacht auf Stillstand |
 | `ralph --monitor` | Nein | Öffnet tmux, startet Claude kontrolliert |
 

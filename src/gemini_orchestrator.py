@@ -16,6 +16,7 @@ Usage:
     python3 gemini_orchestrator.py watch --stop     # Stop the watch daemon
     python3 gemini_orchestrator.py hint             # Show the current hint
     python3 gemini_orchestrator.py template         # Show the plan format
+    python3 gemini_orchestrator.py selftest         # Run the core loop offline
     python3 gemini_orchestrator.py doctor           # Check the installation
 """
 
@@ -24,6 +25,7 @@ import sys
 import orchestrator_cli_client as llm
 import orchestrator_daemon as daemon
 import orchestrator_doctor as doctor
+import orchestrator_selftest as selftest
 import orchestrator_service as service
 import orchestrator_session as session
 import orchestrator_watch as watch
@@ -64,6 +66,8 @@ def main(argv=None) -> int:
         return session.show_hint()
     if command == "template":
         return session.show_template()
+    if command == "selftest":
+        return selftest.run_selftest()
     if command == "doctor":
         return doctor.run_doctor()
     if command == "watch":

@@ -32,11 +32,20 @@ else
 fi
 
 cb_heading() {
-    printf "${CB_BOLD}%s${CB_NC}
-" "$1"
+    printf "%b%b%b
+" "$CB_BOLD" "$1" "$CB_NC"
     printf '=%.0s' {1..70}
     printf '
 '
+}
+
+cb_row_text() {
+    local label=$1 value=$2 width=${3:-26}
+    local pad=$(( width - ${#label} ))
+    (( pad < 3 )) && pad=3
+    local dots
+    dots=$(printf "%${pad}s" "" | tr ' ' '.')
+    printf "%s %s %s" "$label" "$dots" "$value"
 }
 
 cb_row() {
@@ -148,22 +157,27 @@ show_circuit_status() {
     loops=$(cb_field loops 0)
 
     local state_colour="$CB_GREEN"
-    [[ "$state" == "OPEN" ]] && state_colour="$CB_RED"
+    local marker="[OK]"
+    if [[ "$state" == "OPEN" ]]; then
+        state_colour="$CB_RED"
+        marker="[FEHLT]"
+    fi
 
     cb_heading "Circuit-Breaker-Status"
     echo
-    cb_row "Zustand" "${state_colour}${state}${CB_NC}"
-    cb_row "Schleifen" "$loops"
-    cb_row "Kein Fortschritt" "$no_progress (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
-    cb_row "Fehler" "$errors (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
+    printf "  %b%-7s%b  %b\n" "$state_colour" "$marker" "$CB_NC" \
+        "$(cb_row_text "Zustand" "${state_colour}${state}${CB_NC}")"
+    printf "           %b\n" "$(cb_row_text "Schleifen" "$loops")"
+    printf "           %b\n" "$(cb_row_text "Kein Fortschritt" "$no_progress (Schwelle $CIRCUIT_BREAKER_THRESHOLD)")"
+    printf "           %b\n" "$(cb_row_text "Fehler" "$errors (Schwelle $CIRCUIT_BREAKER_THRESHOLD)")"
     if [[ -f "$CIRCUIT_BREAKER_HISTORY_FILE" ]]; then
-        cb_row "Verlauf" "$(wc -l < "$CIRCUIT_BREAKER_HISTORY_FILE") Eintraege"
+        printf "           %b\n" "$(cb_row_text "Verlauf" "$(wc -l < "$CIRCUIT_BREAKER_HISTORY_FILE") Eintraege")"
     fi
     if [[ "$state" == "OPEN" ]]; then
-        printf "  -> %sDer Loop ist angehalten: %s Durchlaeufe ohne Fortschritt.%s
-"             "$CB_CYAN" "$loops" "$CB_NC"
+        printf "  -> %bDer Loop ist angehalten: %s Durchlaeufe ohne Fortschritt.%b\n" \
+            "$CB_CYAN" "$loops" "$CB_NC"
     else
-        printf "  -> %sNormalzustand: der Loop darf weiterlaufen.%s
-" "$CB_CYAN" "$CB_NC"
+        printf "  -> %bNormalzustand: der Loop darf weiterlaufen.%b\n" "$CB_CYAN" "$CB_NC"
     fi
 }
+

@@ -47,6 +47,7 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
 NC='\033[0m' # No Color
 
 # Initialize directories
@@ -616,8 +617,12 @@ main() {
 show_help() {
     # "ralph" is the installed entry point; printing the absolute script path
     # instead leaks the local installation layout into the help output.
-    cat << HELPEOF
-Ralph Loop fuer Claude Code
+    #
+    # The text is collected first and printed with printf %b, because the
+    # colour variables hold the escape sequence as text and only %b turns it
+    # into the actual code point.
+    HELP_TEXT=$(cat << HELPEOF
+${YELLOW}Ralph Loop fuer Claude Code${NC}
 ======================================================================
 
 Verwendung: ralph [OPTIONS]
@@ -625,7 +630,7 @@ Verwendung: ralph [OPTIONS]
 Hinweis: 'ralph' laeuft in einem Projektverzeichnis. Ein neues Projekt legt
          'ralph-setup project-name' an.
 
-Optionen:
+${CYAN}Optionen:${NC}
     -h, --help              Diese Hilfe anzeigen
     -c, --calls NUM         Maximale Aufrufe pro Stunde (Standard: $MAX_CALLS_PER_HOUR)
     -p, --prompt FILE       Prompt-Datei (Standard: $PROMPT_FILE)
@@ -636,20 +641,22 @@ Optionen:
     --reset-circuit         Circuit-Breaker auf CLOSED zuruecksetzen
     --circuit-status        Aktuellen Circuit-Breaker-Status anzeigen und beenden
 
-Erzeugte Dateien:
+${CYAN}Erzeugte Dateien:${NC}
     - logs/: Alle Ausfuehrungsprotokolle
     - docs/generated/: Erzeugte Dokumentation
     - status.json: Aktueller Status (JSON)
 
-Beispiele:
-    ralph-setup my-project            # Projekt anlegen
-    cd my-project                     # In das Projektverzeichnis wechseln
-    ralph --monitor                   # Ralph mit Monitoring starten
+${CYAN}Beispiele:${NC}
+    ralph-setup my-project               # Projekt anlegen
+    cd my-project                        # In das Projektverzeichnis wechseln
+    ralph --monitor                      # Ralph mit Monitoring starten
     ralph --calls 50 --prompt my_prompt.md
-    ralph --monitor --timeout 30      # 30-Minuten-Timeout fuer komplexe Aufgaben
-    ralph --verbose --timeout 5       # 5-Minuten-Timeout mit detaillierten Fortschrittsmeldungen
+    ralph --monitor --timeout 30         # 30-Minuten-Timeout fuer komplexe Aufgaben
+    ralph --verbose --timeout 5          # 5-Minuten-Timeout mit detaillierten Meldungen
 
 HELPEOF
+    )
+    printf '%b\n' "$HELP_TEXT"
 }
 
 

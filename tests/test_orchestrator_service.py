@@ -270,3 +270,13 @@ def test_template_shows_the_priority_vocabulary(capsys):
     for priority in ("HOCH", "MITTEL", "NIEDRIG", "NEU"):
         assert f"Prioritaet: {priority}" in output or priority in output
     assert "Task-Liste" in output
+
+
+def test_selftest_runs_the_core_loop_offline(capsys):
+    """The whole loop has to be checkable without a model."""
+    import orchestrator_selftest as selftest
+
+    assert selftest.run_selftest() == 0
+    output = capsys.readouterr().out
+    assert "ERGEBNIS: alle" in output
+    assert "None" not in output

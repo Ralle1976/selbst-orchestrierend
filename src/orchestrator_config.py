@@ -104,9 +104,14 @@ GEMINI_CLI_NAME = "gemini-cli"
 NODE_BIN = os.getenv("ORCHESTRATOR_NODE_BIN", "node")
 
 
+def cli_dir() -> Path:
+    """Resolve the directory the provider wrappers live in."""
+    return _path_env("ORCHESTRATOR_CLI_DIR", CLI_DIR)
+
+
 def gemini_cli_path() -> Path:
     """Resolve the Gemini CLI wrapper at call time (env may change per test)."""
-    return _path_env("ORCHESTRATOR_CLI_DIR", CLI_DIR) / GEMINI_CLI_NAME
+    return cli_dir() / GEMINI_CLI_NAME
 
 
 def memory_dir() -> Path:

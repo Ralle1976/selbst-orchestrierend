@@ -157,7 +157,8 @@ def error_block(
     appears before the progress line that caused it.
     """
     sys.stdout.flush()
-    marker = status_marker(MISSING)
+    # The block goes to stderr, so the colour decision has to follow stderr.
+    marker = paint(f"[{MISSING}]".ljust(MARKER_WIDTH), RED, sys.stderr)
     print(f"  {marker}  {consequence}", file=sys.stderr)
     if cause:
         print(f"  {'Ursache':<{STEP_WIDTH}}: {cause}", file=sys.stderr)

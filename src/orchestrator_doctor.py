@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import List, NamedTuple
@@ -64,6 +65,21 @@ def _on_path(name: str) -> str:
     return found if found else ""
 
 
+def _node_version() -> str:
+    """The version of the node binary, empty when it cannot be asked."""
+    try:
+        completed = subprocess.run(
+            [config.NODE_BIN, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    return completed.stdout.strip()
+
+
 def _memory_dir_usable(directory: Path) -> bool:
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -82,7 +98,7 @@ def collect_checks() -> List[Check]:
 
     node = _on_path(config.NODE_BIN)
     if node:
-        checks.append(Check(ui.OK, "Node.js", ui.display_path(node)))
+        checks.append(Check(ui.OK, "Node.js", _node_version() or ui.display_path(node)))
     else:
         checks.append(Check(
             ui.MISSING,
@@ -102,6 +118,19 @@ def collect_checks() -> List[Check]:
             f"{config.PYTHON_COMMAND} provider-clis/install.py",
             f"Vertrag: {DOC_HINT}",
         ))
+
+    for name in ("qwen", "kimi"):
+        path = config.cli_dir() / f"{name}-cli"
+        if path.is_file():
+            checks.append(Check(ui.OK, f"Provider-CLI ({name}-cli)", ui.display_path(path)))
+        else:
+            checks.append(Check(
+                ui.OPTIONAL,
+                f"Provider-CLI ({name}-cli)",
+                f"{ui.display_path(path)} fehlt",
+                f"installieren: {config.PYTHON_COMMAND} provider-clis/install.py",
+                "Nur fuer den Multi-Provider-Konsolidator noetig.",
+            ))
 
     memory_dir = config.memory_dir()
     if _memory_dir_usable(memory_dir):
@@ -169,7 +198,7 @@ def run_doctor() -> int:
         print(ui.paint(f"ERGEBNIS: {count} {label} fehlgeschlagen.", ui.RED))
         remedy = _first_remedy(checks, ui.MISSING)
         if remedy:
-            print(f"Naechster Schritt: {remedy}")
+            ui.remedy(f"Naechster Schritt: {remedy}")
     else:
         print(ui.paint("ERGEBNIS: alle Pflichtpruefungen bestanden.", ui.GREEN))
     print()

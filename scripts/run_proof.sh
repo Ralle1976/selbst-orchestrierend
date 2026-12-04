@@ -117,6 +117,13 @@ OUT="$(cat "$PROJECT_DIR/@fix_plan.md" 2>&1)"
 assert_contains "generated plan contains unchecked tasks" '- [ ]' "$OUT"
 echo
 
+# --- 2b. Self test (offline, without a model) ------------------------------
+echo "--- selftest ---"
+OUT="$($PY "$REPO_ROOT/src/gemini_orchestrator.py" selftest 2>&1)"
+assert_contains "selftest runs the core loop offline" "ERGEBNIS: alle" "$OUT"
+assert_contains "selftest checks the plan priorities" "der Plan traegt Prioritaeten" "$OUT"
+echo
+
 # --- 3. Orchestrator --------------------------------------------------------
 echo "--- orchestrator ---"
 OUT="$($PY "$REPO_ROOT/src/gemini_orchestrator.py" next 2>&1)"

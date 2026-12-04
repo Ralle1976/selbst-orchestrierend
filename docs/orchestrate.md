@@ -85,6 +85,16 @@ Prüft Node.js, Provider-Wrapper, Memory-Verzeichnis sowie die optionalen
 Extras (Claude Code CLI, tmux, jq) und nennt für jeden Fehlstand das
 Gegenmittel. Details zum Provider-Vertrag: [provider-cli.md](provider-cli.md).
 
+### Selbsttest (offline, ohne Modell)
+```bash
+orchestrate selftest
+```
+Startet den mitgelieferten Provider-Stand-in (`provider-clis/fake-provider.js`)
+genauso wie den echten Provider-CLI und prüft den kompletten Ablauf: Prompt
+bauen, Marker extrahieren, Plan schreiben, Aufgaben zählen, Task einhängen,
+Ereignis protokollieren. Braucht kein Konto, kein Netz und kein Modell und
+schreibt nur in ein Wegwerf-Verzeichnis.
+
 ### Plan-Format anzeigen
 ```bash
 orchestrate template
@@ -168,6 +178,7 @@ memory event '{"action": "...", "details": "..."}'
 | `orchestrator_daemon.py` | Prozess-Lebenszyklus des Watch-Daemons (PID-Datei, Stop) |
 | `orchestrator_providers.py` | Provider-Registry, Provider-Status, Fallback-Kette |
 | `orchestrator_ui.py` | Einheitliche Terminalausgabe (Marker, Spalten, Farbe, Fehlerblock) |
+| `orchestrator_selftest.py` | Offline-Selbsttest des Kernablaufs gegen den Provider-Stand-in |
 | `orchestrator_cli_client.py` | Aufruf der Provider-CLIs (Timeout, Output-Limits, Redaction) |
 | `orchestrator_io.py` | Atomare Writes, tolerante JSON-Reads, Secret-Redaction |
 | `orchestrator_plan.py` | Task-Listen parsen/bearbeiten (rein funktional) |
