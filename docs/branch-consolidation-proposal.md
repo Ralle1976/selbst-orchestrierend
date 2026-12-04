@@ -11,10 +11,11 @@ the state after that round was consolidated.
 
 ## Verdict
 
-The candidate is a **pure fast-forward** on `main`: 21 commits ahead, 0
-behind, `main` is an ancestor. There are **no merge conflicts**, no
-auto-generated files in the diff, and **no content is lost** from any open
-branch.
+The candidate is a **pure fast-forward** on `main`: `main` is an ancestor of
+the candidate and 0 commits behind, so the merge needs no merge commit. The
+candidate carries the 21 commits of the consolidation round plus this round's
+own commits. There are **no merge conflicts**, no auto-generated files in the
+diff, and **no content is lost** from any open branch.
 
 One blocker had to be cleared before the candidate became mergeable: the
 repository's own pre-merge gate failed the exec-bit check. That fix is part
@@ -63,8 +64,8 @@ folder was left untouched.
 | --- | --- |
 | `pytest` | **336 passed, 4 skipped** |
 | `ruff check .` | **clean** |
-| hygiene, working tree | **PASS**, 0 findings across 71 files |
-| hygiene, history (candidate refs only) | **PASS**, 0 findings, 31 commits, 117 blobs |
+| hygiene, working tree | **PASS**, 0 findings across 72 files |
+| hygiene, history (candidate refs only) | **PASS**, 0 findings across every commit and blob reachable from the candidate |
 | `scripts/verify_consolidation.py` | **PASS**, all six checks |
 | `scripts/run_proof.sh` | **PASS**, 24 of 24 criteria |
 | conflict markers in tree | 0 |
@@ -109,6 +110,42 @@ across 31 commits and 117 blobs.
 
 Consequence: **merging the superseded branches would re-introduce the leak
 that their rewrites removed.** They must be deleted, not merged.
+
+## Uncommitted work in the shared checkout
+
+The shared project checkout was **not** clean when this round started: seven
+tracked files were modified and three files were untracked. Per the
+consolidation rule for a dirty worktree, no merge was executed there and
+nothing in it was touched; all verification ran in an isolated linked
+worktree.
+
+Compared against the candidate:
+
+| File | State in shared checkout | Compared with candidate |
+| --- | --- | --- |
+| `src/multi_provider_consolidator.py` | modified | identical |
+| `src/orchestrator_config.py` | modified | identical |
+| `tests/test_multi_provider_consolidator.py` | modified | identical |
+| `.github/workflows/tests.yml` | untracked | identical |
+| `scripts/run_proof.sh` | untracked | identical |
+| `ralph-system/ralph_loop.sh` | modified | identical content, mode `100644` vs `100755` |
+| `CONTRIBUTING.md` | modified | differs |
+| `README.md` | modified | differs |
+| `scripts/check_public_hygiene.py` | modified | differs |
+| `tests/test_public_hygiene.py` | untracked | differs |
+
+Two of the differing files are the narrower shape of the hygiene work: the
+uncommitted `scripts/check_public_hygiene.py` has no history add-on, and the
+uncommitted `tests/test_public_hygiene.py` does not cover it. The candidate
+carries the fuller versions of both.
+
+The uncommitted `README.md` deserves a deliberate decision: it drops the
+`Claude Code CLI` prerequisite line and relaxes the `tmux` note, and it
+points the table-of-contents entry at a second `Konfiguration` anchor.
+
+This uncommitted work is on no branch and is therefore **not** part of this
+proposal. It has to be reviewed and then either committed or discarded on
+purpose — a reset or clean in the shared checkout would destroy it.
 
 ## Merge procedure
 
