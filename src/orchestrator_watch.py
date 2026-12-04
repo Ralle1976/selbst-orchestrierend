@@ -11,7 +11,7 @@ import signal
 import sys
 import time
 from pathlib import Path
-from typing import Callable, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import orchestrator_cli_client as llm
 import orchestrator_config as config
@@ -219,6 +219,39 @@ def watch_status(pid_file: Optional[Path] = None) -> int:
     return 0
 
 
+def _read_ralph_status() -> Dict[str, Any]:
+    """Read Ralph's status file.
+
+    Ralph writes ``status.json``; ``.ralph_status.json`` is accepted as a
+    fallback so an installation that used the old name keeps working.
+    """
+    for candidate in (config.STATUS_FILE, config.RALPH_STATUS_FILE):
+        data = io_utils.load_json(candidate, {})
+        if isinstance(data, dict) and data:
+            return data
+    return {}
+
+
+def daemon_running(pid_file: Optional[Path] = None) -> bool:
+    """True when a watch daemon is alive.
+
+    Used so the tool does not tell the user that a daemon will pick up a
+    change when no daemon is running at all.
+    """
+    target = pid_file if pid_file is not None else config.WATCH_PID_FILE
+    pid = read_pid_file(target)
+    if pid is None:
+        return False
+    plausible, _reason = _is_plausible_pid(pid)
+    if not plausible:
+        return False
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
+    return True
+
+
 def stop_daemon(pid_file: Optional[Path] = None) -> int:
     target = pid_file if pid_file is not None else config.WATCH_PID_FILE
     pid = read_pid_file(target)
@@ -318,7 +351,7 @@ def run_watch_daemon(
                     print("  -> Fuehre vollstaendige Neuplanung durch...")
                     intervene_escalate()
                 else:
-                    status = io_utils.load_json(config.RALPH_STATUS_FILE, {})
+                    status = _read_ralph_status()
                     if isinstance(status, dict) and status.get("status"):
                         print(f"[{stamp}] Ralph: {status.get('status')}, keine Aenderung seit "
                               f"{int(state.stalled_for(clock()))}s")

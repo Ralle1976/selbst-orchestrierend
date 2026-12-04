@@ -193,7 +193,7 @@ Gemini aktualisiert:
 | `PROMPT.md` | Gemini | Ralph/Claude | Hauptanweisungen |
 | `@fix_plan.md` | Gemini | Ralph/Claude | Task-Liste |
 | `.orchestrator_hints.md` | Watch Daemon | Ralph/Claude | Hints bei Stillstand |
-| `.ralph_status.json` | Ralph | Watch Daemon | Status-Updates |
+| `status.json` | Ralph | Watch Daemon | Status-Updates |
 | `events.jsonl` | Alle | Gemini | Event-Log |
 
 ## Vorteile dieser Architektur

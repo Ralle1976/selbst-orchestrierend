@@ -614,10 +614,12 @@ main() {
 
 # Help function
 show_help() {
+    # "ralph" is the installed entry point; printing the absolute script path
+    # instead leaks the local installation layout into the help output.
     cat << HELPEOF
 Ralph Loop for Claude Code
 
-Usage: $0 [OPTIONS]
+Usage: ralph [OPTIONS]
 
 IMPORTANT: This command must be run from a Ralph project directory.
            Use 'ralph-setup project-name' to create a new project first.
@@ -631,26 +633,27 @@ Options:
     -v, --verbose           Show detailed progress updates during execution
     -t, --timeout MIN       Set Claude Code execution timeout in minutes (default: $CLAUDE_TIMEOUT_MINUTES)
     --reset-circuit         Reset circuit breaker to CLOSED state
-    --circuit-status        Show circuit breaker status and exit
+    --circuit-status        Show current circuit breaker status and exit
 
 Files created:
-    - $LOG_DIR/: All execution logs
-    - $DOCS_DIR/: Generated documentation
-    - $STATUS_FILE: Current status (JSON)
+    - logs/: All execution logs
+    - docs/generated/: Generated documentation
+    - status.json: Current status (JSON)
 
 Example workflow:
     ralph-setup my-project     # Create project
-    cd my-project             # Enter project directory  
-    $0 --monitor             # Start Ralph with monitoring
+    cd my-project              # Enter project directory
+    ralph --monitor            # Start Ralph with monitoring
 
 Examples:
-    $0 --calls 50 --prompt my_prompt.md
-    $0 --monitor             # Start with integrated tmux monitoring
-    $0 --monitor --timeout 30   # 30-minute timeout for complex tasks
-    $0 --verbose --timeout 5    # 5-minute timeout with detailed progress
+    ralph --calls 50 --prompt my_prompt.md
+    ralph --monitor            # Start with integrated tmux monitoring
+    ralph --monitor --timeout 30   # 30-minute timeout for complex tasks
+    ralph --verbose --timeout 5    # 5-minute timeout with detailed progress
 
 HELPEOF
 }
+
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do

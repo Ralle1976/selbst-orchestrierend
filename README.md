@@ -49,8 +49,8 @@ Traditional AI assistants forget everything between sessions. Claude Code, while
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  GEMINI PRO (2M Context) = Strategic Brain                     │
-│  • Sees EVERYTHING (complete project history)                  │
+│  GEMINI (2M CONTEXT TIER) = Strategic Brain                   │
+│  • Keeps the provider's full context window available          │
 │  • Generates PROMPT.md + @fix_plan.md                          │
 │  • Prioritizes tasks, recognizes patterns                      │
 │  • Adjusts strategy when problems occur                        │
@@ -98,7 +98,8 @@ Claude executes tasks, logs events
        ↓
 Events → ~/.claude-memory/events.jsonl
        ↓
-Gemini consolidates every 5 min (with Pro subscription)
+Consolidator merges events every 5 min (Pro tier) / 15 min (free tier)
+while its daemon runs
        ↓
 On problems: orchestrate stuck "Description"
        ↓
@@ -113,10 +114,10 @@ Session end: orchestrate summary
 
 - Python 3.8+
 - Bash 4.0+
-- Node.js (for CLI tools)
+- Node.js (runs the provider CLI wrappers)
 - Claude Code CLI (`claude` on the PATH; Ralph runs it for every task)
 - tmux (only needed for `ralph --monitor`)
-- jq (for JSON processing)
+- jq (optional - only the monitor dashboard reads it, and it falls back to defaults)
 
 ### Step 1: Clone Repository
 
@@ -160,20 +161,30 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-### Step 3: Configure API Access
+### Step 3: Install the Provider Wrappers
 
-The system uses multiple AI providers with automatic fallback:
+The orchestrator talks to AI providers through small Node programs in
+`~/.claude/commands`, named after the provider they serve (`gemini-cli`,
+`qwen-cli`, `kimi-cli`). The repository ships a ready-made wrapper:
 
-1. **Gemini Pro** (Primary - requires subscription ~$20/month)
-   - Set up Gemini CLI: `gemini auth login`
+```bash
+python3 provider-clis/install.py
+```
 
-2. **Qwen** (Fallback - generous free tier)
-   - Get API key from [DashScope](https://dashscope.console.aliyun.com/)
-   - Configure Qwen CLI
+Then set up the provider CLI itself:
 
-3. **Kimi** (Emergency fallback)
-   - Get API key from [Moonshot](https://platform.moonshot.cn/)
-   - `export MOONSHOT_API_KEY=sk-...`
+1. **Gemini** (primary) - install the Gemini CLI and run `gemini auth login`.
+   A free account is enough; `GEMINI_TIER` selects which limits the tool assumes.
+2. **Qwen** (fallback) - get an API key from [DashScope](https://dashscope.console.aliyun.com/)
+3. **Kimi** (emergency fallback) - get an API key from [Moonshot](https://platform.moonshot.cn/)
+   and `export MOONSHOT_API_KEY=sk-...`
+
+The wrapper contract is documented in [docs/provider-cli.md](docs/provider-cli.md).
+Check the setup at any time with `orchestrate doctor`.
+
+> The orchestrator commands (`init`, `analyze`, `replan`, `stuck`, `summary`)
+> always use the **Gemini** wrapper. The automatic fallback to Qwen and Kimi
+> applies to the memory consolidator.
 
 ## Quick Start
 
@@ -183,12 +194,16 @@ The system uses multiple AI providers with automatic fallback:
 
 ```bash
 cd /your/project
+orchestrate doctor                              # optional: check the setup
 orchestrate init "Your task description here"
 orchestrate watch &
 ralph --monitor
 ```
 
 **That's it!** 🚀
+
+`orchestrate doctor` is optional, but it reports a missing provider wrapper
+before the first command fails instead of after.
 
 ### What Each Command Does
 
@@ -202,6 +217,7 @@ ralph --monitor
 
 ```bash
 cd ~/projects/my-api
+orchestrate doctor
 orchestrate init "Create a REST API for a booking system with Flask, JWT auth, and SQLite"
 orchestrate watch &
 ralph --monitor
@@ -263,6 +279,7 @@ orchestrate watch                     # Start watch daemon (monitors Ralph)
 orchestrate watch --status            # Show watch daemon status
 orchestrate watch --stop              # Stop watch daemon
 orchestrate hint                      # Read current orchestrator hint
+orchestrate doctor                    # Check the installation
 ```
 
 #### Watch Daemon (NEW!)
@@ -288,17 +305,20 @@ The watch daemon automatically monitors Ralph and intervenes when stuck:
 | File | Purpose |
 |------|---------|
 | `.orchestrator_hints.md` | Hints from watch daemon |
-| `.ralph_status.json` | Ralph status (optional) |
+| `status.json` | Ralph status (written by Ralph) |
 
 ### 2. Multi-Provider Consolidator (`src/multi_provider_consolidator.py`)
 
 Handles memory consolidation with automatic provider fallback:
 
-| Provider | Priority | Daily Limit | Context |
-|----------|----------|-------------|---------|
-| Gemini Pro | 1 | ~10,000 | 2M tokens |
-| Qwen | 2 | ~500 | 32K tokens |
-| Kimi | 3 | ~100 | 256K tokens |
+| Provider | Priority | Model | Daily Limit | Context |
+|----------|----------|-------|-------------|---------|
+| Gemini | 1 | `gemini-2.0-flash` | ~10,000 | 2M tokens |
+| Qwen | 2 | `qwen3-turbo` | ~500 | 32K tokens |
+| Kimi | 3 | `kimi-k2-0711` | ~100 | 256K tokens |
+
+With `GEMINI_TIER=free` the Gemini entry switches to `gemini-3.0-flash`,
+~60 calls/day and 1M tokens of context.
 
 **Commands:**
 ```bash
@@ -390,10 +410,11 @@ claude-start
 export GEMINI_TIER="pro"  # or "free"
 
 # Memory directory (default: ~/.claude-memory)
-export MEMORY_DIR="$HOME/.claude-memory"
 export ORCHESTRATOR_MEMORY_DIR="$HOME/.claude-memory"
 
-# Provider CLI wrappers (default: ~/.claude/commands)
+# Directory with the provider CLI wrappers (default: ~/.claude/commands).
+# Must contain the files gemini-cli, qwen-cli and/or kimi-cli.
+# See docs/provider-cli.md for the contract.
 export ORCHESTRATOR_CLI_DIR="$HOME/.claude/commands"
 
 # Node binary used to run the provider CLIs (default: node)
@@ -412,13 +433,20 @@ Edit `src/multi_provider_consolidator.py`:
 ```python
 PROVIDERS = {
     "gemini": {
-        "model": "gemini-2.0-flash",  # or other models
-        "daily_limit": 10000,          # adjust based on subscription
-        "priority": 1
+        "cli_name": "gemini-cli",       # file name inside ORCHESTRATOR_CLI_DIR
+        "model": "gemini-2.0-flash",    # or other models
+        "context": 2_000_000,
+        "daily_limit": 10000,           # adjust based on subscription
+        "cooldown_hours": 0.1,
+        "priority": 1,
+        "payload": {"yolo": True},
     },
     # ... other providers
 }
 ```
+
+Every entry needs all of these keys - a missing one raises a `KeyError` during
+consolidation. The fallback order is fixed in the code.
 
 ## Testing & Quality
 
@@ -441,9 +469,24 @@ Covered by the suite:
 - bounded CLI output, timeouts, provider cooldown/daily limits
 - command injection / path traversal guards in the shell scripts
 - `orchestrate add` including backup and duplicate detection
+- the provider CLI contract (request shape, one-line JSON answer, exit codes)
 
 `pip-audit` is optional: the runtime has **no third-party Python dependencies**
 (`requirements.txt` is intentionally empty), so only dev tools would be audited.
+
+### Offline proof and product audit
+
+```bash
+bash scripts/run_proof.sh   # 31 criteria of the documented user journey
+```
+
+The proof runner walks the documented journey end to end in a throwaway home
+directory and prints one PASS/FAIL line per criterion. It needs no network, no
+LLM and no subscription.
+
+[docs/visual-proof.md](docs/visual-proof.md) records the rendered-output audit
+of 2026-12-04: what was measured, which gate verdicts two independent
+reviewers gave, what was fixed, and which findings are still open.
 
 ---
 
@@ -465,8 +508,8 @@ Traditionelle KI-Assistenten vergessen alles zwischen Sessions. Claude Code, obw
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  GEMINI PRO (2M Kontext) = Strategisches Gehirn                │
-│  • Sieht ALLES (komplette Projekthistorie)                     │
+│  GEMINI (2M KONTEXT-TIER) = Strategisches Gehirn              │
+│  • Hält das volle Kontextfenster des Providers bereit         │
 │  • Generiert PROMPT.md + @fix_plan.md                          │
 │  • Priorisiert Aufgaben, erkennt Muster                        │
 │  • Passt Strategie bei Problemen an                            │
@@ -514,7 +557,8 @@ Claude führt Tasks aus, loggt Events
        ↓
 Events → ~/.claude-memory/events.jsonl
        ↓
-Gemini konsolidiert alle 5 min (mit Pro Abo)
+Consolidator merged Events alle 5 min (Pro-Tier) / 15 min (Free-Tier),
+solange sein Daemon läuft
        ↓
 Bei Problemen: orchestrate stuck "Beschreibung"
        ↓
@@ -529,10 +573,10 @@ Session Ende: orchestrate summary
 
 - Python 3.8+
 - Bash 4.0+
-- Node.js (für CLI-Tools)
+- Node.js (führt die Provider-CLI-Wrapper aus)
 - Claude Code CLI (`claude` im PATH; Ralph führt es für jede Aufgabe aus)
 - tmux (nur für `ralph --monitor` nötig)
-- jq (für JSON-Verarbeitung)
+- jq (optional - nur das Monitor-Dashboard liest es, sonst greifen Defaults)
 
 ### Schritt 1: Repository klonen
 
@@ -575,20 +619,30 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-### Schritt 3: API-Zugang konfigurieren
+### Schritt 3: Provider-Wrapper installieren
 
-Das System nutzt mehrere KI-Provider mit automatischem Fallback:
+Der Orchestrator spricht die KI-Provider über kleine Node-Programme in
+`~/.claude/commands` an, benannt nach dem jeweiligen Provider (`gemini-cli`,
+`qwen-cli`, `kimi-cli`). Das Repository liefert einen fertigen Wrapper:
 
-1. **Gemini Pro** (Primär - erfordert Abo ~20€/Monat)
-   - Gemini CLI einrichten: `gemini auth login`
+```bash
+python3 provider-clis/install.py
+```
 
-2. **Qwen** (Fallback - großzügiges kostenloses Kontingent)
-   - API-Key von [DashScope](https://dashscope.console.aliyun.com/) holen
-   - Qwen CLI konfigurieren
+Danach die Provider-CLI selbst einrichten:
 
-3. **Kimi** (Notfall-Fallback)
-   - API-Key von [Moonshot](https://platform.moonshot.cn/) holen
-   - `export MOONSHOT_API_KEY=sk-...`
+1. **Gemini** (Primär) - Gemini CLI installieren und `gemini auth login` ausführen.
+   Ein kostenloses Konto genügt; `GEMINI_TIER` legt fest, welche Limits das Tool annimmt.
+2. **Qwen** (Fallback) - API-Key von [DashScope](https://dashscope.console.aliyun.com/) holen
+3. **Kimi** (Notfall-Fallback) - API-Key von [Moonshot](https://platform.moonshot.cn/) holen
+   und `export MOONSHOT_API_KEY=sk-...`
+
+Der Wrapper-Vertrag steht in [docs/provider-cli.md](docs/provider-cli.md).
+Die Einrichtung lässt sich jederzeit mit `orchestrate doctor` prüfen.
+
+> Die Orchestrator-Befehle (`init`, `analyze`, `replan`, `stuck`, `summary`)
+> nutzen immer den **Gemini**-Wrapper. Das automatische Fallback auf Qwen und
+> Kimi gilt für den Memory-Consolidator.
 
 ## Schnellstart
 
@@ -598,12 +652,16 @@ Das System nutzt mehrere KI-Provider mit automatischem Fallback:
 
 ```bash
 cd /dein/projekt
+orchestrate doctor                              # optional: Setup prüfen
 orchestrate init "Deine Aufgabenbeschreibung hier"
 orchestrate watch &
 ralph --monitor
 ```
 
 **Das war's!** 🚀
+
+`orchestrate doctor` ist optional, meldet einen fehlenden Provider-Wrapper
+aber vor dem ersten fehlschlagenden Befehl statt danach.
 
 ### Was jeder Befehl macht
 
@@ -678,17 +736,21 @@ orchestrate watch                         # Watch-Daemon starten
 orchestrate watch --status                # Watch-Daemon Status anzeigen
 orchestrate watch --stop                  # Watch-Daemon stoppen
 orchestrate hint                          # Aktuellen Hint lesen
+orchestrate doctor                        # Installation prüfen
 ```
 
 ### 2. Multi-Provider Consolidator (`src/multi_provider_consolidator.py`)
 
 Handhabt Memory-Konsolidierung mit automatischem Provider-Fallback:
 
-| Provider | Priorität | Tageslimit | Kontext |
-|----------|-----------|------------|---------|
-| Gemini Pro | 1 | ~10.000 | 2M Token |
-| Qwen | 2 | ~500 | 32K Token |
-| Kimi | 3 | ~100 | 256K Token |
+| Provider | Priorität | Modell | Tageslimit | Kontext |
+|----------|-----------|--------|------------|---------|
+| Gemini | 1 | `gemini-2.0-flash` | ~10.000 | 2M Token |
+| Qwen | 2 | `qwen3-turbo` | ~500 | 32K Token |
+| Kimi | 3 | `kimi-k2-0711` | ~100 | 256K Token |
+
+Mit `GEMINI_TIER=free` wechselt Gemini auf `gemini-3.0-flash`,
+~60 Aufrufe/Tag und 1M Token Kontext.
 
 **Befehle:**
 ```bash
@@ -780,7 +842,7 @@ claude-start
 export GEMINI_TIER="pro"  # oder "free"
 
 # Memory-Verzeichnis (Standard: ~/.claude-memory)
-export MEMORY_DIR="$HOME/.claude-memory"
+export ORCHESTRATOR_MEMORY_DIR="$HOME/.claude-memory"
 ```
 
 ### Provider anpassen
@@ -790,13 +852,20 @@ export MEMORY_DIR="$HOME/.claude-memory"
 ```python
 PROVIDERS = {
     "gemini": {
-        "model": "gemini-2.0-flash",  # oder andere Modelle
-        "daily_limit": 10000,          # je nach Abo anpassen
-        "priority": 1
+        "cli_name": "gemini-cli",       # Dateiname in ORCHESTRATOR_CLI_DIR
+        "model": "gemini-2.0-flash",    # oder andere Modelle
+        "context": 2_000_000,
+        "daily_limit": 10000,           # je nach Abo anpassen
+        "cooldown_hours": 0.1,
+        "priority": 1,
+        "payload": {"yolo": True},
     },
     # ... andere Provider
 }
 ```
+
+Jeder Eintrag braucht alle diese Schlüssel - ein fehlender führt während der
+Konsolidierung zu einem `KeyError`. Die Fallback-Reihenfolge steht fest im Code.
 
 ### Umgebungsvariablen (vollständig)
 

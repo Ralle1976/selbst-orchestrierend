@@ -15,7 +15,8 @@ def test_run_cli_reports_missing_cli(work):
     ok, stdout, error = llm.run_cli(work / "missing-cli", {"prompt": "x"})
     assert ok is False
     assert stdout == ""
-    assert "CLI not found" in error
+    assert "nicht gefunden" in error
+    assert "orchestrate doctor" in error
 
 
 def test_run_cli_success_uses_list_form_and_timeout(monkeypatch, fake_cli):

@@ -17,10 +17,27 @@ from typing import Any, Dict, Optional, Tuple
 
 import orchestrator_config as config
 import orchestrator_io as io_utils
+import orchestrator_ui as ui
 
 
 def _decode(raw: bytes, limit: int) -> str:
     return raw[:limit].decode("utf-8", errors="replace")
+
+
+def missing_cli_error(cli_path: Path) -> str:
+    """Explain which provider CLI is missing and how to provide it.
+
+    A bare "CLI not found: <path>" leaves a new user without a next step, so
+    the message names the file, the directory it belongs in and the two ways
+    to fix it.
+    """
+    return (
+        f"Provider-CLI '{cli_path.name}' nicht gefunden\n"
+        f"  erwartet in : {cli_path.parent}\n"
+        f"  installieren: python3 provider-clis/install.py\n"
+        f"  Vertrag     : docs/provider-cli.md\n"
+        f"  pruefen     : orchestrate doctor"
+    )
 
 
 def run_cli(
@@ -31,7 +48,7 @@ def run_cli(
 ) -> Tuple[bool, str, str]:
     """Run a provider CLI. Returns (ok, stdout, redacted_error)."""
     if not cli_path.exists() or not cli_path.is_file():
-        return False, "", f"CLI not found: {cli_path}"
+        return False, "", missing_cli_error(cli_path)
 
     stdout_file = tempfile.TemporaryFile()
     stderr_file = tempfile.TemporaryFile()
@@ -103,12 +120,12 @@ def call_llm(
 
     ok, stdout, error = run_cli(target, payload)
     if not ok:
-        print(f"ERROR: LLM call failed: {error}", file=sys.stderr)
+        print(f"{ui.error_prefix()} LLM call failed: {io_utils.short(error, 600)}", file=sys.stderr)
         return None
 
     answer = parse_cli_response(stdout)
     if answer is None:
-        print("ERROR: LLM response could not be parsed", file=sys.stderr)
+        print(f"{ui.error_prefix()} LLM response could not be parsed", file=sys.stderr)
         return None
     return answer
 

@@ -16,6 +16,7 @@ import orchestrator_config as config
 import orchestrator_io as io_utils
 import orchestrator_plan as plan_utils
 import orchestrator_prompts as prompts
+import orchestrator_ui as ui
 
 
 # --- Context gathering -----------------------------------------------------
@@ -117,7 +118,7 @@ def init_task(user_task: str) -> int:
         "gemini-2.0-flash",
     )
     if not response:
-        print("ERROR: LLM konnte nicht antworten", file=sys.stderr)
+        print(f"{ui.error_prefix('ABBRUCH:')} Initialisierung ohne PROMPT.md / @fix_plan.md.", file=sys.stderr)
         return 1
 
     prompt_md = plan_utils.extract_between(
@@ -170,7 +171,7 @@ def analyze_situation() -> int:
         prompts.analyze_prompt(fix_plan, completed, pending, format_events(events, 30, detailed=True))
     )
     if not response:
-        print("ERROR: Analyse fehlgeschlagen", file=sys.stderr)
+        print(f"{ui.error_prefix('ABBRUCH:')} Analyse nicht ausgefuehrt.", file=sys.stderr)
         return 1
     print("\n" + "=" * 60)
     print("LLM ANALYSE:")
@@ -187,7 +188,7 @@ def replan() -> int:
 
     response = llm.call_llm(prompts.replan_prompt(current_plan, format_events(events, 30)))
     if not response:
-        print("ERROR: Replan fehlgeschlagen", file=sys.stderr)
+        print(f"{ui.error_prefix('ABBRUCH:')} @fix_plan.md nicht geaendert.", file=sys.stderr)
         return 1
     if not plan_utils.looks_like_plan(response):
         print("WARN: Antwort sieht nicht wie ein Task-Plan aus - @fix_plan.md bleibt unveraendert")
@@ -212,7 +213,7 @@ def handle_stuck(error_description: str) -> int:
         prompts.stuck_prompt(error_description, current_plan, format_events(events, 20, detailed=True))
     )
     if not response:
-        print("ERROR: Stuck-Analyse fehlgeschlagen", file=sys.stderr)
+        print(f"{ui.error_prefix('ABBRUCH:')} keine Hilfe erstellt.", file=sys.stderr)
         return 1
     print("\n" + "=" * 60)
     print("LLM HILFE:")
@@ -232,7 +233,7 @@ def generate_summary() -> int:
         prompts.summary_prompt(completed, pending, len(events), format_events(events, 0), current_plan)
     )
     if not response:
-        print("ERROR: Summary fehlgeschlagen", file=sys.stderr)
+        print(f"{ui.error_prefix('ABBRUCH:')} keine Zusammenfassung erstellt.", file=sys.stderr)
         return 1
     print("\n" + "=" * 60)
     print("SESSION ZUSAMMENFASSUNG:")
@@ -297,7 +298,14 @@ def add_task(task: str) -> int:
     log_decision("add", cleaned[:200], f"plan_bytes:{len(updated)}")
     _emit_event({"action": "orchestrate_add", "task": cleaned})
     print(f"Aufgabe hinzugefuegt: {cleaned}")
-    print("Watch-Daemon erkennt die Aenderung beim naechsten Poll.")
+    # The daemon is only told about the change when it is actually running.
+    # Imported lazily: orchestrator_watch imports this module.
+    from orchestrator_watch import daemon_running
+
+    if daemon_running():
+        print("Watch-Daemon erkennt die Aenderung beim naechsten Poll.")
+    else:
+        print("Hinweis: kein Watch-Daemon aktiv - Start mit 'orchestrate watch'.")
     return 0
 
 

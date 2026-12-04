@@ -146,6 +146,19 @@ $PY "$REPO_ROOT/src/multi_provider_consolidator.py" run > /dev/null 2>&1
 check "consolidator run fails loudly without a provider CLI" test "$?" -ne 0
 echo
 
+# --- 4b. Provider wrapper --------------------------------------------------
+echo "--- provider wrapper ---"
+OUT="$($PY "$REPO_ROOT/src/gemini_orchestrator.py" doctor 2>&1)"
+assert_contains "doctor names the missing provider wrapper" 'gemini-cli' "$OUT"
+assert_contains "doctor names the remedy" 'provider-clis/install.py' "$OUT"
+
+OUT="$($PY "$REPO_ROOT/provider-clis/install.py" --dir "$ORCHESTRATOR_CLI_DIR" 2>&1)"
+assert_contains "provider wrapper install succeeds" 'Provider-Wrapper installiert' "$OUT"
+check "gemini wrapper was installed" test -f "$ORCHESTRATOR_CLI_DIR/gemini-cli"
+check "qwen wrapper was installed" test -f "$ORCHESTRATOR_CLI_DIR/qwen-cli"
+check "kimi wrapper was installed" test -f "$ORCHESTRATOR_CLI_DIR/kimi-cli"
+echo
+
 # --- 5. Ralph installation --------------------------------------------------
 echo "--- ralph installation ---"
 OUT="$("$REPO_ROOT/ralph-system/install.sh" --home "$RALPH_HOME" --bin "$RALPH_BIN_DIR" 2>&1)"
@@ -167,6 +180,9 @@ assert_contains "public hygiene check reports zero findings" '0 findings' "$OUT"
 
 OUT="$(cd "$REPO_ROOT" && $PY -m pytest 2>&1 | tail -1)"
 assert_contains "test suite is green" 'passed' "$OUT"
+
+OUT="$(cd "$REPO_ROOT" && $PY -m ruff check . 2>&1 | tail -1)"
+assert_contains "linter is clean" 'All checks passed' "$OUT"
 echo
 
 echo "=============================================================="

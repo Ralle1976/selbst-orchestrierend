@@ -77,6 +77,14 @@ orchestrate next
 orchestrate hint
 ```
 
+### Installation prüfen
+```bash
+orchestrate doctor
+```
+Prüft Node.js, Provider-Wrapper, Memory-Verzeichnis sowie die optionalen
+Extras (Claude Code CLI, tmux, jq) und nennt für jeden Fehlstand das
+Gegenmittel. Details zum Provider-Vertrag: [provider-cli.md](provider-cli.md).
+
 ## Neuer Workflow mit Watch-Daemon
 
 ```
@@ -132,7 +140,7 @@ claude-start --ralph
 | `PROMPT.md` | Hauptanweisungen für Claude |
 | `@fix_plan.md` | Task-Liste mit Checkboxen |
 | `.orchestrator_hints.md` | Hints vom Watch-Daemon |
-| `.ralph_status.json` | Status von Ralph (optional) |
+| `status.json` | Status von Ralph (von Ralph geschrieben) |
 
 ## Automatische Integration
 

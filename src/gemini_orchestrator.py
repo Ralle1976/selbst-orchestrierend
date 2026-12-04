@@ -15,11 +15,13 @@ Usage:
     python3 gemini_orchestrator.py watch            # Watch daemon for stalled loops
     python3 gemini_orchestrator.py watch --stop     # Stop the watch daemon
     python3 gemini_orchestrator.py hint             # Show the current hint
+    python3 gemini_orchestrator.py doctor           # Check the installation
 """
 
 import sys
 
 import orchestrator_cli_client as llm
+import orchestrator_doctor as doctor
 import orchestrator_service as service
 import orchestrator_watch as watch
 
@@ -57,6 +59,8 @@ def main(argv=None) -> int:
         return service.suggest_next()
     if command == "hint":
         return service.show_hint()
+    if command == "doctor":
+        return doctor.run_doctor()
     if command == "watch":
         if len(args) >= 3 and args[2] == "--stop":
             return watch.stop_daemon()

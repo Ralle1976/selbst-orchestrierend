@@ -17,11 +17,33 @@
 set -e
 
 # Pfade
-MEMORY_DIR="$HOME/.claude-memory"
+# Der Orchestrator liest ORCHESTRATOR_MEMORY_DIR; dieser Einstiegspunkt muss
+# dasselbe Verzeichnis benutzen, sonst laufen Daemon und CLI auf getrennten
+# Zuständen.
+MEMORY_DIR="${ORCHESTRATOR_MEMORY_DIR:-$HOME/.claude-memory}"
 DAEMON_PID_FILE="$MEMORY_DIR/.consolidator.pid"
 ORCHESTRATOR="$MEMORY_DIR/gemini_orchestrator.py"
 CONSOLIDATOR="$MEMORY_DIR/multi_provider_consolidator.py"
 MEMORY_INTERFACE="$MEMORY_DIR/memory_interface.py"
+
+# Python-Interpreter: python3 fehlt auf manchen Installationen (Windows,
+# conda), python ist dort der uebliche Name. Die Suche erfolgt erst, wenn
+# wirklich ein Python-Prozess gestartet wird, damit --help ohne Python läuft.
+PYTHON=""
+
+resolve_python() {
+    if [[ -n "$PYTHON" ]]; then
+        return 0
+    fi
+    if command -v python3 > /dev/null 2>&1; then
+        PYTHON="python3"
+    elif command -v python > /dev/null 2>&1; then
+        PYTHON="python"
+    else
+        echo "FEHLER: kein python3/python im PATH gefunden" >&2
+        exit 127
+    fi
+}
 
 # Farben
 GREEN='\033[0;32m'
@@ -67,6 +89,7 @@ read_pid_file() {
 
 # Daemon starten
 start_daemon() {
+    resolve_python
     if [ -f "$DAEMON_PID_FILE" ]; then
         OLD_PID=$(read_pid_file "$DAEMON_PID_FILE")
         if [[ -n "$OLD_PID" ]] && kill -0 "$OLD_PID" 2>/dev/null; then
@@ -77,7 +100,7 @@ start_daemon() {
     fi
 
     log "Starte Consolidator Daemon..."
-    nohup python3 "$CONSOLIDATOR" daemon > "$MEMORY_DIR/consolidator.log" 2>&1 &
+    nohup "$PYTHON" "$CONSOLIDATOR" daemon > "$MEMORY_DIR/consolidator.log" 2>&1 &
     echo $! > "$DAEMON_PID_FILE"
     success "Daemon gestartet (PID: $!)"
 }
@@ -106,15 +129,17 @@ stop_daemon() {
 
 # Provider-Status prüfen
 check_providers() {
+    resolve_python
     log "Prüfe Provider-Status..."
-    python3 "$CONSOLIDATOR" status 2>/dev/null | grep -E "(GEMINI|QWEN|KIMI|Available)" || true
+    "$PYTHON" "$CONSOLIDATOR" status 2>/dev/null | grep -E "(GEMINI|QWEN|KIMI|Available)" || true
 }
 
 # Letzten Kontext laden
 load_context() {
+    resolve_python
     log "Lade letzten Kontext..."
 
-    CONTEXT=$(python3 "$MEMORY_INTERFACE" context 2000 2>/dev/null || echo "")
+    CONTEXT=$("$PYTHON" "$MEMORY_INTERFACE" context 2000 2>/dev/null || echo "")
 
     if [ -n "$CONTEXT" ] && [ "$CONTEXT" != "" ]; then
         echo ""
@@ -131,43 +156,48 @@ load_context() {
 
 # Memory-Status
 show_status() {
+    resolve_python
     log "Memory-Status:"
-    python3 "$MEMORY_INTERFACE" status 2>/dev/null || echo "  (nicht verfügbar)"
+    "$PYTHON" "$MEMORY_INTERFACE" status 2>/dev/null || echo "  (nicht verfügbar)"
     echo ""
     check_providers
 }
 
 # Event loggen (für Hooks)
 log_event() {
+    resolve_python
     local event_json="$1"
-    python3 "$MEMORY_INTERFACE" event "$event_json" 2>/dev/null || true
+    "$PYTHON" "$MEMORY_INTERFACE" event "$event_json" 2>/dev/null || true
 }
 
 # Nächste Aktion empfehlen
 suggest_next() {
+    resolve_python
     echo ""
     log "Empfohlene nächste Aktion:"
-    python3 "$ORCHESTRATOR" next 2>/dev/null || echo "  orchestrator nicht verfügbar"
+    "$PYTHON" "$ORCHESTRATOR" next 2>/dev/null || echo "  orchestrator nicht verfügbar"
 }
 
 # Watch-Daemon starten
 start_watch() {
+    resolve_python
     WATCH_PID_FILE="$MEMORY_DIR/.orchestrator_watch.pid"
 
-    OLD_PID=$(python3 "$ORCHESTRATOR" watch --status 2>/dev/null | head -1)
+    OLD_PID=$("$PYTHON" "$ORCHESTRATOR" watch --status 2>/dev/null | head -1)
     if [[ -n "$OLD_PID" ]] && [[ "$OLD_PID" =~ ^[0-9]+$ ]] && kill -0 "$OLD_PID" 2>/dev/null; then
         log "Watch Daemon läuft bereits (PID: $OLD_PID)"
         return 0
     fi
 
     log "Starte Orchestrator Watch Daemon..."
-    nohup python3 "$ORCHESTRATOR" watch > "$MEMORY_DIR/orchestrator_watch.log" 2>&1 &
+    nohup "$PYTHON" "$ORCHESTRATOR" watch > "$MEMORY_DIR/orchestrator_watch.log" 2>&1 &
     success "Watch Daemon gestartet (PID: $!)"
 }
 
 # Watch-Daemon stoppen
 stop_watch() {
-    python3 "$ORCHESTRATOR" watch --stop 2>/dev/null || true
+    resolve_python
+    "$PYTHON" "$ORCHESTRATOR" watch --stop 2>/dev/null || true
 }
 
 # Ralph starten
@@ -177,7 +207,7 @@ start_ralph() {
         echo ""
         echo "Optionen:"
         echo "  1. Neues Projekt erstellen:"
-        echo "     python3 $ORCHESTRATOR init 'Deine Aufgabe'"
+        echo "     $PYTHON $ORCHESTRATOR init 'Deine Aufgabe'"
         echo ""
         echo "  2. Mit ralph-setup:"
         echo "     ralph-setup mein-projekt && cd mein-projekt"
@@ -243,9 +273,9 @@ main() {
             success "System bereit!"
             echo ""
             echo "Nächste Schritte:"
-            echo "  • Neue Aufgabe:  python3 $ORCHESTRATOR init 'Beschreibung'"
+            echo "  • Neue Aufgabe:  $PYTHON $ORCHESTRATOR init 'Beschreibung'"
             echo "  • Ralph starten: ./claude_start.sh --ralph"
-            echo "  • Analyse:       python3 $ORCHESTRATOR analyze"
+            echo "  • Analyse:       $PYTHON $ORCHESTRATOR analyze"
             echo ""
             ;;
     esac

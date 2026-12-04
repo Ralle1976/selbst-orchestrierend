@@ -9,25 +9,27 @@ Pfad: `~/.claude-memory/`
 knowledge.json      - Strukturiertes Wissen (Key-Value)
 events.jsonl        - Chronologische Events (append-only)
 summaries.json      - Gemini-generierte Zusammenfassungen
-agent_states.json   - Zustand der laufenden Agents
+provider_status.json- Zähler und letzter Aufruf je Provider
 ```
+
+Das Verzeichnis lässt sich mit `ORCHESTRATOR_MEMORY_DIR` umlegen.
 
 ### 2. Memory Interface (Python)
 
+`src/memory_interface.py` stellt Modul-Funktionen bereit (keine Klasse):
+
 ```python
-# Einfaches Interface für alle Agents
-class SharedMemory:
-    def write(self, key: str, value: any) -> None
-    def read(self, key: str) -> any
-    def append_event(self, event: dict) -> None
-    def get_context(self, max_tokens: int = 4000) -> str
-    def request_consolidation(self) -> None  # Triggert Gemini
+write_knowledge(key, value)     # Wissen speichern
+read_knowledge(key)             # Wissen lesen
+append_event(event)             # Event anhängen
+get_context(max_tokens=4000)    # Kontext für Prompts
+request_consolidation()         # Konsolidierung anfordern (setzt nur eine Flag-Datei)
 ```
 
 ### 3. Gemini Consolidation Daemon
 
 Läuft als Background-Task, konsolidiert wenn:
-- 30 Minuten vergangen
+- das Intervall abgelaufen ist (5 min im Pro-Tier, 15 min im Free-Tier)
 - >10 neue Events
 - Explizit angefordert
 
@@ -50,13 +52,13 @@ Läuft als Background-Task, konsolidiert wenn:
 | Datei | Zweck |
 |-------|-------|
 | `.orchestrator_hints.md` | Hints vom Watch-Daemon für Ralph |
-| `.ralph_status.json` | Status von Ralph (optional) |
+| `status.json` | Status von Ralph (von Ralph geschrieben) |
 
 ### 5. Agent-Integration
 
 Jeder Agent erhält beim Start:
 ```bash
-MEMORY_PATH=~/.claude-memory
+export ORCHESTRATOR_MEMORY_DIR=~/.claude-memory
 MEMORY_CONTEXT=$(python3 memory_interface.py context)
 ```
 
@@ -106,7 +108,7 @@ Agent A                    Memory Store              Gemini Daemon
 4. Watch Daemon überwacht → erkennt Stillstand
 5. Watch schreibt Hint → .orchestrator_hints.md
 6. Ralph liest Hint, passt Strategie an
-7. Gemini Daemon (alle 30 min): Fasst Progress zusammen
+7. Gemini Daemon (alle 5 min im Pro-Tier): Fasst Progress zusammen
 8. Nächste Ralph-Session: Liest Zusammenfassung als Kontext
 
 ## Quick Start
