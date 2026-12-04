@@ -160,10 +160,13 @@ def error_block(
     # The block goes to stderr, so the colour decision has to follow stderr.
     marker = paint(f"[{MISSING}]".ljust(MARKER_WIDTH), RED, sys.stderr)
     print(f"  {marker}  {consequence}", file=sys.stderr)
+    # The details sit in the text column behind the marker, the same column
+    # every other remedy of the product uses.
+    indent = " " * (2 + MARKER_WIDTH + 2)
     if cause:
-        print(f"  {'Ursache':<{STEP_WIDTH}}: {cause}", file=sys.stderr)
+        print(f"{indent}{'Ursache':<{STEP_WIDTH}}: {cause}", file=sys.stderr)
     for label, value in steps:
         # The "-> " prefix costs three columns, so the label is padded
         # shorter: every value stays in the same column as the cause.
         step = f"{label:<{STEP_WIDTH - 3}}: {value}"
-        print(f"  -> {paint(step, CYAN, sys.stderr)}", file=sys.stderr)
+        print(f"{indent}-> {paint(step, CYAN, sys.stderr)}", file=sys.stderr)

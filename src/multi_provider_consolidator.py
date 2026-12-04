@@ -161,13 +161,15 @@ def show_status() -> None:
     print()
 
     status = get_provider_status()["providers"]
+    usable = 0
     for name, provider in PROVIDERS.items():
         entry = status[name]
         can_use, reason = can_use_provider(name)
+        usable += 1 if can_use else 0
         marker = ui.OK if can_use else ui.MISSING
         print(f"  {name.upper()}  (Reihenfolge {provider['priority']})")
         print(f"    {ui.status_marker(marker)}  "
-              f"{ui.field('Verfuegbar', 'ja' if can_use else f'nein - {reason}', 28)}")
+              f"{ui.field('Verfuegbar', 'ja' if can_use else f'nein - {reason}', 30)}")
         rows = [
             ("Provider-CLI", ui.display_path(cli_path(name))),
             ("Modell (angefragt)", provider["model"]),
@@ -181,16 +183,20 @@ def show_status() -> None:
         if entry.get("consecutive_errors"):
             rows.append(("Fehler in Folge", entry["consecutive_errors"]))
         for label, value in rows:
-            print(f"             {ui.field(label, value, 28)}")
+            print(f"             {ui.field(label, value, 30)}")
         print()
 
     summaries = io_utils.load_json(_summaries_file(), {})
     if not isinstance(summaries, dict):
         summaries = {}
     print(ui.rule())
-    print(ui.field("Letzte Konsolidierung", summaries.get("last_consolidated") or "nie", 28))
-    print(ui.field("Zuletzt genutzter Provider", summaries.get("last_provider") or "keiner", 28))
-    print(ui.field("Verarbeitete Events", summaries.get("last_event_count", 0), 28))
+    print(ui.field("Letzte Konsolidierung", summaries.get("last_consolidated") or "nie", 30))
+    print(ui.field("Zuletzt genutzter Provider", summaries.get("last_provider") or "keiner", 30))
+    print(ui.field("Verarbeitete Events", summaries.get("last_event_count", 0), 30))
+    if not usable:
+        # A status view that lists broken things without saying what to do
+        # about them leaves the user where it found them.
+        ui.remedy(f"installieren: {config.PYTHON_COMMAND} provider-clis/install.py")
     print()
 
 

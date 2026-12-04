@@ -36,7 +36,7 @@ INSTALL_COMMANDS = {
 
 WINDOWS_INSTALL_COMMANDS = {
     "claude": "npm install -g @anthropic-ai/claude-code",
-    "tmux": "wsl --install   # tmux laeuft unter WSL",
+    "tmux": "wsl --install, danach in WSL: sudo apt install tmux",
     "jq": "winget install jqlang.jq",
 }
 
@@ -195,7 +195,11 @@ def run_doctor() -> int:
     if failed:
         count = len(failed)
         label = "Pflichtpruefung" if count == 1 else "Pflichtpruefungen"
-        print(ui.paint(f"ERGEBNIS: {count} {label} fehlgeschlagen.", ui.RED))
+        optional = [c for c in checks if c.status == ui.OPTIONAL]
+        note = ""
+        if optional:
+            note = f", {len(optional)} optionale Teile fehlen"
+        print(ui.paint(f"ERGEBNIS: {count} {label} fehlgeschlagen{note}.", ui.RED))
         remedy = _first_remedy(checks, ui.MISSING)
         if remedy:
             ui.remedy(f"Naechster Schritt: {remedy}")

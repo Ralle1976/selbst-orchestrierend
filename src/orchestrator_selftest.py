@@ -17,6 +17,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from typing import List, Tuple
 
 import orchestrator_config as config
 import orchestrator_plan as plan_utils
@@ -31,21 +32,32 @@ TASK = "Baue eine REST-API fuer Buchungen"
 
 
 class Check:
-    """One criterion of the self test."""
+    """The criteria of the self test.
+
+    The results are collected first and printed at the end, so the criteria
+    list is not mixed with the output of the run it judges.
+    """
 
     def __init__(self) -> None:
         self.passed = 0
         self.failed = 0
+        self.results: List[Tuple[str, bool]] = []
 
     def expect(self, label: str, condition: bool) -> None:
+        self.results.append((label, bool(condition)))
         if condition:
             self.passed += 1
-            print(f"  {ui.status_marker(ui.OK)}  {label}")
         else:
             self.failed += 1
-            print(f"  {ui.status_marker(ui.MISSING)}  {label}")
 
     def report(self) -> int:
+        print()
+        print(ui.heading("Pruefung"))
+        print(ui.rule())
+        print()
+        for label, ok in self.results:
+            marker = ui.OK if ok else ui.MISSING
+            print(f"  {ui.status_marker(marker)}  {label}")
         print()
         print(ui.rule())
         total = self.passed + self.failed
@@ -100,7 +112,7 @@ def run_selftest() -> int:
         prompt_text = (project / "PROMPT.md").read_text(encoding="utf-8") if (project / "PROMPT.md").is_file() else ""
         plan_text = (project / "@fix_plan.md").read_text(encoding="utf-8") if (project / "@fix_plan.md").is_file() else ""
 
-        check.expect("init liefert Exit-Code 0", code == 0)
+        check.expect("der Befehl init liefert Exit-Code 0", code == 0)
         check.expect("PROMPT.md wurde geschrieben", bool(prompt_text))
         check.expect("@fix_plan.md wurde geschrieben", bool(plan_text))
         check.expect("die Aufgabe steht in der PROMPT.md", TASK in prompt_text)
@@ -115,7 +127,7 @@ def run_selftest() -> int:
 
         session.add_task("Selbsttest-Aufgabe")
         updated = (project / "@fix_plan.md").read_text(encoding="utf-8")
-        check.expect("add haengt den Task an die erste Phase", "Selbsttest-Aufgabe" in updated)
+        check.expect("der neue Task steht in der ersten Phase", "Selbsttest-Aufgabe" in updated)
         check.expect("der neue Task traegt das Vokabular des Plans", "(Prioritaet: NEU)" in updated)
 
         events = memory_dir / "events.jsonl"

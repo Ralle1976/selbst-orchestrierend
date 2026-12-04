@@ -48,6 +48,7 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 PURPLE='\033[0;35m'
 CYAN='\033[0;36m'
+BOLD='\033[1m'
 NC='\033[0m' # No Color
 
 # Initialize directories
@@ -622,7 +623,7 @@ show_help() {
     # colour variables hold the escape sequence as text and only %b turns it
     # into the actual code point.
     HELP_TEXT=$(cat << HELPEOF
-${YELLOW}Ralph Loop fuer Claude Code${NC}
+${BOLD}Ralph Loop fuer Claude Code${NC}
 ======================================================================
 
 Verwendung: ralph [OPTIONS]

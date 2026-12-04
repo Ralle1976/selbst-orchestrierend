@@ -20,9 +20,9 @@ terminal output**, not a web UI.
 - **The offline proof runner** `scripts/run_proof.sh`, which exercises the
   documented journey end to end and prints one PASS/FAIL line per
   criterion. It runs in a throwaway home, needs no network and no LLM.
-  Result: **31 criteria, 31 passed, 0 failed**.
+  Result: **33 criteria, 33 passed, 0 failed**.
 
-### The seven scenes
+### The eight scenes
 
 | # | File | Shows |
 |---|------|-------|
@@ -33,6 +33,7 @@ terminal output**, not a web UI.
 | 5 | `05-ralph.png` | `ralph --help` |
 | 6 | `06-circuit.png` | `ralph --circuit-status` - the stagnation breaker |
 | 7 | `07-template.png` | `orchestrate template` - the plan format |
+| 8 | `08-selftest.png` | `orchestrate selftest` - the core loop, offline |
 
 ### What is reconstructed, and what is real
 
@@ -52,14 +53,16 @@ would slip past the hygiene check, which skips binary files.
 
 | Not proven | Reason |
 |---|---|
-| The quality of a plan written by a real model | No provider account, no credits, no network. The happy path used a local deterministic stand-in that implements the provider contract exactly. The orchestrator's own code (prompt building, marker extraction, validation, plan writing, task counting) is real and was exercised; the model's contribution is not. |
+| The quality of a plan written by a real model | No provider account, no credits, no network. The orchestrator's own code around the model call (prompt building, marker extraction, validation, plan writing, task counting) is real and is exercised in scene 8 against a stand-in that ships with the repository. What the stand-in cannot show is the quality of the plan a real model would write. |
 | The Ralph -> Claude Code loop | No Claude Code CLI on this host. `ralph --help`, the installer and the circuit breaker were exercised. |
 | The tmux monitor dashboard | No tmux on this host. |
 | The watch daemon against a live Ralph | Requires a running Ralph loop. |
 | The provider fallback chain firing | Requires two providers configured. The chain is present in the code and the priority order was read, not observed. |
 
-Both reviewers named this as the gap that matters. It is the first open
-item in section 4.
+Both reviewers named this as the gap that matters, and it is the reason
+`orchestrate selftest` exists: the core loop is now checkable on any
+machine, without an account and without a model. What is still missing is a
+run against a **real** model.
 
 ## 2. The gate: three rounds, two null-context reviewers
 
@@ -87,12 +90,45 @@ concrete defects that could be fixed, and those were fixed.
 | A | **REJECT** on claim 4 again, with four measured contradictions: the provider table's `Verfuegbar` value started about three characters right of the values below it; the error path had no markers, no `->`, and its remedies were not coloured like the doctor's; `ralph --help` and `ralph --circuit-status` were still colourless, and `Usage:` was English. Claims 1, 2, 3 and 5 were covered by the images, claim 6 half. |
 | B | No REJECT against the six claims as worded: four supported, two partial. An explicit **REJECT of the implicit core claim**: the images show a diagnostic and status surface, not a running orchestrator. Trust calibration **35 %**. Same buyer verdict, same most valuable change. |
 
-### Round 3 - the delivered state
+### Round 3 - the selftest arrives
 
-Round 3 judged the state this branch delivers, after the fixes of both
-rounds. Its verdict is in section 4: the six claims of the claims sheet
-are covered by the images, and the one thing the images still do not
-prove - a run with a real model - stays open and stays first in the list.
+| Reviewer | Verdict |
+|---|---|
+| A | Five of six claims supported. Claim 4 still rejected in its strong form, with a finding that mattered more than the claim: **the `ralph` screenshots were taken from a stale installed copy** - the demo home runs the scripts that `install.sh` had copied, not the ones in the repository. The reviewer was right, and the images had been evidence of the wrong code. Further findings: the doctor checked only `gemini-cli` although the chain has three providers, `Naechster Schritt:` was printed in plain white without the `->` that every other remedy carries, Node.js was shown as a path instead of a version, and the `ralph` example comments did not line up. |
+| B | Claims 2, 3, 5 and 6 supported, claims 1 and 4 partial. Trust calibration **40 %**. Most valuable change: **ship the provider contract stand-in and an `orchestrate selftest`**, so the core loop is checkable offline. The buyer verdict stayed "no on a live project, yes on a side project". |
+
+That round produced `provider-clis/fake-provider.js` and `orchestrate
+selftest`, and it changed the capture procedure: the demo installation is
+refreshed from the current source before every capture, and the self test
+now runs the repository code, not a copy.
+
+### Round 4 - the verdict on the delivered state
+
+| Reviewer | Verdict |
+|---|---|
+| A | **No REJECT.** Five of seven claims fully supported, two partially. "Kein Claim ist widerlegt." Conditional release with three render corrections: a column offset of one cell in the provider table, a mismatch between the number of green lines and the stated number of criteria, and the `ralph` title being the only yellow heading in the product. Buyer verdict: yes as a pilot in an uncritical repository, no in a production project. Most valuable change: a reproducible end-to-end run with a real provider and a real `claude` CLI. |
+| B | Claims 1, 3, 5 and 6 supported, claims 2, 4 and 7 partial. Trust calibration **55 %** (up from 40 %). Buyer verdict: no on a live project, yes on a side project. |
+
+**Where the two reviewers disagree in round 4:** B rejects claim 2 because
+the cause line "would say *gefunden*", the opposite of the state. The image
+says `Provider-CLI 'gemini-cli' nicht gefunden` - the reviewer dropped the
+"nicht" in the quote. The claim is therefore not refuted, but the finding
+that a failure message can be misread that easily is fair, and the text was
+made more explicit rather than defended.
+
+**After round 4** the three render corrections the reviewers named were
+applied and the affected scenes were recorded again: the provider table
+now has one column width, the self test separates its criteria from the
+output of the run, and the `ralph` title is a heading like every other
+heading. The round 4 verdict therefore describes the state one step before
+the delivered one; the corrections themselves are in section 3.
+
+**What the rounds add up to.** The gate went from REJECT (round 1), over
+REJECT on one claim (round 2) and REJECT on one claim plus a finding about
+stale evidence (round 3), to **no REJECT with a conditional release** (round
+4). The two things both reviewers still name as the missing piece are the
+same: a run against a **real** model and a real `claude` CLI. That is
+finding 1 in section 4, and this host cannot produce it.
 
 ## 3. What was fixed because of the gate
 
@@ -119,6 +155,18 @@ prove - a run with a real model - stays open and stays first in the list.
 | The provider wrapper was never shipped or documented | `provider-clis/provider-cli.js` ships with the repository and is installed by `provider-clis/install.py`. The contract is in [provider-cli.md](provider-cli.md). |
 | The README documented a 2M token window for a model with a 1M window, and called a Flash model "Gemini Pro" | Corrected in the English and the German half. |
 | Modules had grown past the file size budget | Split into `orchestrator_session`, `orchestrator_daemon` and `orchestrator_providers`; every module in `src/` that this branch touches is now under 300 lines. |
+| The `ralph` screenshots showed a stale installed copy | The demo installation is refreshed from the current source before every capture, and `orchestrate selftest` runs the repository code instead of a copy. |
+| The doctor checked only `gemini-cli`, although the chain has three providers | The doctor checks `gemini-cli`, `qwen-cli` and `kimi-cli`. |
+| The Windows hint for tmux installed WSL, not tmux | The hint now names both steps: `wsl --install`, then `sudo apt install tmux` inside the distribution. |
+| `Naechster Schritt:` was printed in plain white, unlike every other remedy | It is a remedy line now, with the `->` and the colour of the others. |
+| The doctor summary counted only the mandatory checks | It names the optional pieces as well: `1 Pflichtpruefung fehlgeschlagen, 6 optionale Teile fehlen`. |
+| Node.js was shown as the path of the binary | It shows the version, like Python. |
+| The provider table used two different column widths | One width for the whole screen, including the footer. |
+| The provider status listed broken providers without a remedy | It points at the installer. |
+| The `ralph` title was the only yellow heading in the product | It is a heading like every other heading, and the section headings use the cyan of the remedy lines. |
+| The `ralph --help` comments did not line up | They all start in the same column. |
+| The self test mixed its criteria with the output of the run it judges | The criteria are collected first and printed under their own heading, so the count is unambiguous. |
+| The error block indented its details differently from every other remedy | The details sit in the same text column as the marker's message. |
 
 Two regressions were found and fixed on the way, both of them the kind the
 test suite did not catch: a helper that prints was wrapped in `print()` a
@@ -132,7 +180,7 @@ These are real and were **not** fixed in this branch.
 
 | # | Severity | Finding |
 |---|---|---|
-| 1 | high | **No end-to-end run with a real model exists.** Both reviewers named this as the single most valuable change and as the actual barrier to installing the tool on a live project. Everything in the images is the diagnostic, status and help surface. |
+| 1 | high | **No end-to-end run with a real model exists.** `orchestrate selftest` proves the core loop offline against the bundled stand-in, and the reviewers accept that as proof of the mechanism - but both still name the same missing piece: a run against a **real** provider and a real `claude` CLI. Until that exists, the images show the mechanism and the diagnosis, not the product working with real models. |
 | 2 | high | **The orchestrator never falls back.** `init`, `analyze`, `replan`, `stuck` and `summary` always use the Gemini wrapper; the automatic fallback to Qwen and Kimi exists only in the memory consolidator. |
 | 3 | high | **The 1M context claim is not exercised.** The provider's window is 1M tokens, but the orchestrator sends the last 50 events and 10 knowledge entries - a typical prompt is a few thousand tokens. |
 | 4 | high | **Ralph never logs events.** `events.jsonl` is written by `memory event` and by `orchestrate add` only. The loop itself never writes to it. |
@@ -152,21 +200,23 @@ These are real and were **not** fixed in this branch.
 python3 provider-clis/install.py --help
 bash scripts/run_proof.sh
 
-# The diagnostic and the plan format
+# The diagnostic, the plan format and the offline self test
 orchestrate doctor
 orchestrate template
+orchestrate selftest
 ```
 
-`scripts/run_proof.sh` covers 31 criteria: the memory interface, the
-project wizard, the orchestrator commands, the consolidator, the provider
-wrapper installation, the Ralph installation and the repository gates.
+`scripts/run_proof.sh` covers 33 criteria: the memory interface, the
+project wizard, the offline self test, the orchestrator commands, the
+consolidator, the provider wrapper installation, the Ralph installation and
+the repository gates.
 
 ## 6. Environment of the measurement
 
 - Windows 11, Windows Terminal (Cascadia Mono), 1920x1032 client area
 - Python 3.14.2, Node.js v24.12.0, Git Bash 5.3.9
 - No tmux, no jq, no Claude Code CLI, no provider CLI on the host
-- Test suite: **353 passed, 6 skipped** - four skips are symlink guards
+- Test suite: **354 passed, 6 skipped** - four skips are symlink guards
   that need privileges this Windows host does not grant, two are the
   provider wrapper round trip, which needs a directly executable provider
   binary (a POSIX situation; on Windows the provider is a batch file and
