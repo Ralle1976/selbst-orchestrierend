@@ -3,7 +3,8 @@
 
 ``orchestrate doctor`` answers the question a new user actually has after the
 first failed command: what is missing, and what do I do about it? Every check
-reports a status and, when it fails, the concrete remedy.
+reports a status and, when it fails, the concrete remedy - including the
+command that installs the missing piece.
 """
 
 from __future__ import annotations
@@ -20,8 +21,15 @@ import orchestrator_ui as ui
 # more (qwen, kimi) and reports those in its own status output.
 PRIMARY_PROVIDER_CLI = "gemini-cli"
 
-INSTALL_HINT = "python3 provider-clis/install.py"
 DOC_HINT = "docs/provider-cli.md"
+
+# How to install the optional pieces. A hint that does not name a command
+# leaves the user with the problem the doctor was supposed to solve.
+INSTALL_COMMANDS = {
+    "claude": "npm install -g @anthropic-ai/claude-code",
+    "tmux": "brew install tmux   # oder: apt install tmux",
+    "jq": "brew install jq   # oder: apt install jq",
+}
 
 
 class Check(NamedTuple):
@@ -29,6 +37,7 @@ class Check(NamedTuple):
     label: str
     value: str
     remedy: str = ""
+    note: str = ""
 
 
 def _python_version() -> str:
@@ -58,74 +67,59 @@ def collect_checks() -> List[Check]:
 
     node = _on_path(config.NODE_BIN)
     if node:
-        checks.append(Check(ui.OK, "Node.js", node))
+        checks.append(Check(ui.OK, "Node.js", ui.display_path(node)))
     else:
         checks.append(Check(
             ui.MISSING,
             "Node.js",
             f"'{config.NODE_BIN}' nicht gefunden (PATH)",
-            "Die Provider-Wrapper werden als 'node <datei>' gestartet.",
+            "https://nodejs.org - danach 'node --version' pruefen",
         ))
 
     cli_path = config.gemini_cli_path()
     if cli_path.is_file():
-        checks.append(Check(ui.OK, f"Provider-CLI ({PRIMARY_PROVIDER_CLI})", str(cli_path)))
+        checks.append(Check(ui.OK, f"Provider-CLI ({PRIMARY_PROVIDER_CLI})", ui.display_path(cli_path)))
     else:
         checks.append(Check(
             ui.MISSING,
             f"Provider-CLI ({PRIMARY_PROVIDER_CLI})",
-            f"{cli_path} fehlt",
-            f"installieren: {INSTALL_HINT}   (Vertrag: {DOC_HINT})",
+            f"{ui.display_path(cli_path)} fehlt",
+            f"{config.PYTHON_COMMAND} provider-clis/install.py",
+            f"Vertrag: {DOC_HINT}",
         ))
 
     memory_dir = config.memory_dir()
     if _memory_dir_usable(memory_dir):
-        checks.append(Check(ui.OK, "Memory-Verzeichnis", f"{memory_dir} (schreibbar)"))
+        checks.append(Check(ui.OK, "Memory-Verzeichnis", f"{ui.display_path(memory_dir)} (schreibbar)"))
     else:
         checks.append(Check(
             ui.MISSING,
             "Memory-Verzeichnis",
-            f"{memory_dir} nicht anlegbar oder nicht schreibbar",
+            f"{ui.display_path(memory_dir)} nicht anlegbar oder nicht schreibbar",
             "Pfad pruefen oder ORCHESTRATOR_MEMORY_DIR setzen.",
         ))
 
-    claude = _on_path("claude")
-    if claude:
-        checks.append(Check(ui.OK, "Claude Code CLI", claude))
-    else:
-        checks.append(Check(
-            ui.OPTIONAL,
-            "Claude Code CLI",
-            "'claude' nicht gefunden (PATH)",
-            "Nur fuer 'ralph' noetig, nicht fuer den Orchestrator.",
-        ))
-
-    tmux = _on_path("tmux")
-    if tmux:
-        checks.append(Check(ui.OK, "tmux", tmux))
-    else:
-        checks.append(Check(
-            ui.OPTIONAL,
-            "tmux",
-            "'tmux' nicht gefunden (PATH)",
-            "Nur fuer 'ralph --monitor' noetig.",
-        ))
-
-    jq = _on_path("jq")
-    if jq:
-        checks.append(Check(ui.OK, "jq", jq))
-    else:
-        checks.append(Check(
-            ui.OPTIONAL,
-            "jq",
-            "'jq' nicht gefunden (PATH)",
-            "Optional, nur fuer das Monitor-Dashboard.",
-        ))
+    for binary, label, why in (
+        ("claude", "Claude Code CLI", "Nur fuer 'ralph' noetig, nicht fuer den Orchestrator."),
+        ("tmux", "tmux", "Nur fuer 'ralph --monitor' noetig."),
+        ("jq", "jq", "Optional, nur fuer das Monitor-Dashboard."),
+    ):
+        found = _on_path(binary)
+        if found:
+            checks.append(Check(ui.OK, label, ui.display_path(found)))
+        else:
+            checks.append(Check(
+                ui.OPTIONAL,
+                label,
+                f"'{binary}' nicht gefunden (PATH)",
+                f"installieren: {INSTALL_COMMANDS[binary]}",
+                why,
+            ))
 
     prompt = config.PROMPT_FILE
     plan = config.FIX_PLAN_FILE
     if prompt.is_file() or plan.is_file():
-        checks.append(Check(ui.OK, "Projektdateien", f"{prompt.parent}"))
+        checks.append(Check(ui.OK, "Projektdateien", f"{ui.display_path(prompt.parent)}"))
     else:
         checks.append(Check(
             ui.OPTIONAL,
@@ -152,13 +146,8 @@ def run_doctor() -> int:
     print(ui.rule())
     print()
 
-    for check in checks:
-        print(f"  {ui.status_marker(check.status)} {ui.field(check.label, check.value)}")
-        if check.remedy:
-            print(ui.remedy(check.remedy))
-    print()
-
-    print(ui.rule())
+    # The verdict comes first: a user who scans only the first lines has to
+    # see what is broken and what to do about it.
     if failed:
         count = len(failed)
         label = "Pflichtpruefung" if count == 1 else "Pflichtpruefungen"
@@ -168,6 +157,15 @@ def run_doctor() -> int:
             print(f"Naechster Schritt: {remedy}")
     else:
         print(ui.paint("ERGEBNIS: alle Pflichtpruefungen bestanden.", ui.GREEN))
+    print(ui.rule())
+    print()
+
+    for check in checks:
+        print(f"  {ui.status_marker(check.status)}  {ui.field(check.label, check.value)}")
+        if check.remedy:
+            ui.remedy(check.remedy)
+        if check.note:
+            ui.remedy(check.note)
     print()
 
     return 1 if failed else 0

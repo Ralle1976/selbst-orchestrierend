@@ -82,7 +82,7 @@ def resolve_inside(base: Path, candidate: str) -> Path:
     base_resolved = base.resolve()
     target = (base / candidate).resolve()
     if os.path.commonpath([str(base_resolved), str(target)]) != str(base_resolved):
-        raise ValueError(f"path escapes workspace: {candidate}")
+        raise ValueError(f"Pfad verlaesst den Arbeitsbereich: {candidate}")
     return target
 
 
@@ -190,7 +190,7 @@ def atomic_write_text(
         raise OSError(f"refusing to write unsafe path: {path}")
     data = content.encode("utf-8")
     if len(data) > max_bytes:
-        raise ValueError(f"content exceeds {max_bytes} bytes for {path}")
+        raise ValueError(f"Inhalt ueberschreitet {max_bytes} Bytes fuer {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = tempfile.NamedTemporaryFile(
         mode="wb", dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp", delete=False

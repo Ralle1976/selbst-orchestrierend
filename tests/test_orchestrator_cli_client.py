@@ -3,6 +3,8 @@
 import json
 import subprocess
 
+import pytest
+
 import orchestrator_cli_client as llm
 
 
@@ -115,9 +117,13 @@ def test_parse_cli_response_requires_string_output():
     assert llm.parse_cli_response('{"success": true, "output": 5}') is None
 
 
-def test_call_llm_without_cli_returns_none(work, capsys):
-    assert llm.call_llm("prompt", cli_path=work / "nope") is None
-    assert "LLM call failed" in capsys.readouterr().err
+def test_call_llm_without_cli_raises_with_the_remedy(work):
+    with pytest.raises(llm.LlmError) as excinfo:
+        llm.call_llm("prompt", cli_path=work / "nope")
+    message = str(excinfo.value)
+    assert "nope" in message
+    assert "provider-clis/install.py" in message
+    assert "orchestrate doctor" in message
 
 
 def test_call_llm_returns_output(monkeypatch, fake_cli):

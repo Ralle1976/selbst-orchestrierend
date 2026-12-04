@@ -58,7 +58,7 @@ def sanitize_task_text(text: str) -> str:
     return cleaned
 
 
-def add_task_to_plan(plan_text: str, task: str, marker: str = "(NEU)") -> str:
+def add_task_to_plan(plan_text: str, task: str, marker: str = "(Prioritaet: NEU)") -> str:
     """Insert a new unchecked task into an existing plan.
 
     The task is appended to the first phase section so it inherits the current
@@ -67,13 +67,13 @@ def add_task_to_plan(plan_text: str, task: str, marker: str = "(NEU)") -> str:
     """
     cleaned = sanitize_task_text(task)
     if not cleaned:
-        raise ValueError("task must not be empty")
+        raise ValueError("Aufgabentext darf nicht leer sein")
 
     new_line = f"- [ ] {cleaned} {marker}"
     plan = plan_text or ""
 
     if f"[ ] {cleaned}" in plan or f"[x] {cleaned}" in plan:
-        raise ValueError("task already present in plan")
+        raise ValueError("Aufgabe steht bereits im Plan")
 
     if "# Task" not in plan and "# " not in plan.strip():
         plan = "# Task-Liste\n\n" + plan

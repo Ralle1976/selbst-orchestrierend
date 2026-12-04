@@ -12,53 +12,25 @@ Usage:
     python3 multi_provider_consolidator.py status    # Show provider status
 """
 
-import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, Tuple
 
 import orchestrator_cli_client as llm
 import orchestrator_config as config
 import orchestrator_io as io_utils
-
-GEMINI_TIER = config.GEMINI_TIER
-
-
-def _cli_dir() -> Path:
-    return Path(os.getenv("ORCHESTRATOR_CLI_DIR", str(config.CLI_DIR))).expanduser()
-
-
-PROVIDERS: Dict[str, Dict] = {
-    "gemini": {
-        "cli_name": "gemini-cli",
-        "model": "gemini-2.0-flash" if GEMINI_TIER == "pro" else "gemini-3.0-flash",
-        "context": 2_000_000 if GEMINI_TIER == "pro" else 1_000_000,
-        "daily_limit": 10000 if GEMINI_TIER == "pro" else 60,
-        "cooldown_hours": 0.1 if GEMINI_TIER == "pro" else 1,
-        "priority": 1,
-        "payload": {"yolo": True},
-    },
-    "qwen": {
-        "cli_name": "qwen-cli",
-        "model": "qwen3-turbo",
-        "context": 32_000,
-        "daily_limit": 500,
-        "cooldown_hours": 0.25,
-        "priority": 2,
-        "payload": {"approval_mode": "yolo"},
-    },
-    "kimi": {
-        "cli_name": "kimi-cli",
-        "model": "kimi-k2-0711",
-        "context": 256_000,
-        "daily_limit": 100,
-        "cooldown_hours": 0.5,
-        "priority": 3,
-        "payload": {"approval_mode": "yolo"},
-    },
-}
+import orchestrator_ui as ui
+from orchestrator_providers import (
+    PROVIDERS,
+    call_provider,
+    can_use_provider,
+    cli_path,
+    get_provider_status,
+    select_provider,
+    update_provider_status,  # noqa: F401 - Teil der oeffentlichen API
+)
 
 
 def _memory_dir() -> Path:
@@ -73,146 +45,8 @@ def _summaries_file() -> Path:
     return _memory_dir() / "summaries.json"
 
 
-def _status_file() -> Path:
-    return _memory_dir() / "provider_status.json"
-
-
 def _flag_file() -> Path:
     return _memory_dir() / ".needs_consolidation"
-
-
-def cli_path(name: str) -> Path:
-    return _cli_dir() / PROVIDERS[name]["cli_name"]
-
-
-def _fresh_provider_state() -> Dict:
-    return {
-        "calls_today": 0,
-        "last_call": None,
-        "last_error": None,
-        "consecutive_errors": 0,
-        "date": datetime.now().strftime("%Y-%m-%d"),
-    }
-
-
-def get_provider_status() -> Dict:
-    """Load provider status, backfilling providers added after the file was written."""
-    status = io_utils.load_json(_status_file(), {})
-    if not isinstance(status, dict):
-        status = {}
-    providers = status.get("providers")
-    if not isinstance(providers, dict):
-        providers = {}
-    today = datetime.now().strftime("%Y-%m-%d")
-
-    for name in PROVIDERS:
-        entry = providers.get(name)
-        if not isinstance(entry, dict):
-            entry = _fresh_provider_state()
-        for key, value in _fresh_provider_state().items():
-            entry.setdefault(key, value)
-        if entry.get("date") != today:
-            entry["calls_today"] = 0
-            entry["date"] = today
-            entry["consecutive_errors"] = 0
-        providers[name] = entry
-
-    status["providers"] = providers
-    return status
-
-
-def update_provider_status(name: str, success: bool, error: Optional[str] = None) -> None:
-    """Update provider status after a call (error text is redacted)."""
-    status = get_provider_status()
-    entry = status["providers"][name]
-
-    entry["calls_today"] = int(entry.get("calls_today", 0)) + 1
-    entry["last_call"] = datetime.now().isoformat()
-    if success:
-        entry["consecutive_errors"] = 0
-        entry["last_error"] = None
-    else:
-        entry["consecutive_errors"] = int(entry.get("consecutive_errors", 0)) + 1
-        entry["last_error"] = io_utils.short(error, 200)
-
-    try:
-        io_utils.save_json(_status_file(), status)
-    except (OSError, ValueError) as exc:
-        print(f"WARN: provider status not saved: {exc}", file=sys.stderr)
-
-
-def _parse_timestamp(raw) -> Optional[datetime]:
-    if not raw or not isinstance(raw, str):
-        return None
-    try:
-        return datetime.fromisoformat(raw)
-    except ValueError:
-        return None
-
-
-def can_use_provider(name: str) -> Tuple[bool, str]:
-    """Check whether a provider may be called right now."""
-    if name not in PROVIDERS:
-        return False, f"Unknown provider: {name}"
-    provider = PROVIDERS[name]
-    entry = get_provider_status()["providers"][name]
-
-    if not cli_path(name).is_file():
-        return False, f"CLI not found: {cli_path(name)}"
-
-    calls_today = entry.get("calls_today", 0)
-    try:
-        calls_today = int(calls_today)
-    except (TypeError, ValueError):
-        calls_today = 0
-    if calls_today >= provider["daily_limit"]:
-        return False, f"Daily limit reached ({provider['daily_limit']})"
-
-    errors = entry.get("consecutive_errors", 0)
-    try:
-        errors = int(errors)
-    except (TypeError, ValueError):
-        errors = 0
-    if errors >= 3:
-        last_call = _parse_timestamp(entry.get("last_call"))
-        if last_call:
-            cooldown = timedelta(hours=provider["cooldown_hours"] * errors)
-            if datetime.now() < last_call + cooldown:
-                return False, f"In cooldown (consecutive errors: {errors})"
-
-    return True, "OK"
-
-
-def select_provider() -> Tuple[Optional[str], str]:
-    """Pick the highest priority usable provider."""
-    for name, _provider in sorted(PROVIDERS.items(), key=lambda item: item[1]["priority"]):
-        can_use, reason = can_use_provider(name)
-        if can_use:
-            return name, f"Selected {name}: {reason}"
-    return None, "No providers available"
-
-
-def call_provider(name: str, prompt: str) -> Optional[str]:
-    """Call one provider through the bounded CLI wrapper."""
-    if name not in PROVIDERS:
-        return None
-    provider = PROVIDERS[name]
-    payload = {"prompt": prompt, "model": provider["model"]}
-    payload.update(provider.get("payload", {}))
-
-    ok, stdout, error = llm.run_cli(
-        cli_path(name), payload, timeout=config.CONSOLIDATOR_TIMEOUT_SECONDS
-    )
-    if not ok:
-        update_provider_status(name, False, error or "call failed")
-        return None
-
-    answer = llm.parse_cli_response(stdout)
-    if not answer:
-        update_provider_status(name, False, "unparsable CLI response")
-        return None
-    update_provider_status(name, True)
-    return answer
 
 
 def _consolidation_prompt(previous_summary: str, events_text: str, event_count: int) -> str:
@@ -267,9 +101,9 @@ def consolidate_with_fallback() -> Tuple[bool, str]:
     _memory_dir().mkdir(parents=True, exist_ok=True)
 
     if not _flag_file().exists():
-        return False, "No consolidation needed"
+        return False, "Nichts zu konsolidieren"
     if not _events_file().exists():
-        return False, "No events file"
+        return False, "Keine Events-Datei"
 
     summaries = io_utils.load_json(_summaries_file(), {"last_event_count": 0})
     if not isinstance(summaries, dict):
@@ -285,7 +119,7 @@ def consolidate_with_fallback() -> Tuple[bool, str]:
 
     if not new_events:
         _flag_file().unlink(missing_ok=True)
-        return False, "No new events"
+        return False, "Keine neuen Events"
 
     events_text = "\n".join(
         f"[{io_utils.short(e.get('timestamp', ''), 40)}] {io_utils.short(e, 400)}"
@@ -297,13 +131,13 @@ def consolidate_with_fallback() -> Tuple[bool, str]:
 
     provider_name, selection_msg = select_provider()
     if provider_name:
-        print(f"Using provider: {provider_name}")
+        print(f"  -> Provider: {provider_name}")
         summary = call_provider(provider_name, prompt)
         if summary:
             _store_summary(summaries, summary, provider_name, len(all_events), len(new_events))
-            return True, f"Consolidated with {provider_name}"
+            return True, f"Konsolidiert mit {provider_name}"
     else:
-        print(f"No primary provider: {io_utils.short(selection_msg, 120)}")
+        print(f"  -> Kein Provider verfuegbar: {io_utils.short(selection_msg, 120)}")
 
     for fallback_name in ["qwen", "kimi", "gemini"]:
         if fallback_name == provider_name:
@@ -311,65 +145,80 @@ def consolidate_with_fallback() -> Tuple[bool, str]:
         can_use, _reason = can_use_provider(fallback_name)
         if not can_use:
             continue
-        print(f"Trying fallback: {fallback_name}")
+        print(f"  -> Fallback: {fallback_name}")
         summary = call_provider(fallback_name, prompt)
         if summary:
             _store_summary(summaries, summary, fallback_name, len(all_events), len(new_events))
-            return True, f"Consolidated with fallback {fallback_name}"
+            return True, f"Konsolidiert mit Fallback {fallback_name}"
 
-    return False, "All providers failed"
+    return False, "Alle Provider fehlgeschlagen"
 
 
 def show_status() -> None:
-    """Print multi-provider status."""
-    print("Multi-Provider Consolidator Status")
-    print("=" * 50)
+    """Print the provider status in the shared status format."""
+    print(ui.heading("Multi-Provider-Status"))
+    print(ui.rule())
+    print()
+
+    status = get_provider_status()["providers"]
     for name, provider in PROVIDERS.items():
-        entry = get_provider_status()["providers"][name]
+        entry = status[name]
         can_use, reason = can_use_provider(name)
-        print(f"\n{name.upper()} (priority: {provider['priority']})")
-        print(f"  CLI: {'OK' if cli_path(name).is_file() else 'MISSING'}")
-        print(f"  Model: {provider['model']}")
-        print(f"  Context: {provider['context']:,} tokens")
-        print(f"  Calls today: {entry.get('calls_today', 0)}/{provider['daily_limit']}")
-        print(f"  Last call: {entry.get('last_call') or 'Never'}")
-        print(f"  Errors: {entry.get('consecutive_errors', 0)}")
-        print(f"  Available: {'YES' if can_use else f'NO - {reason}'}")
+        marker = ui.OK if can_use else ui.MISSING
+        print(f"  {name.upper()}  (Reihenfolge {provider['priority']})")
+        print(f"    {ui.status_marker(marker)}  "
+              f"{ui.field('Verfuegbar', 'ja' if can_use else f'nein - {reason}', 22)}")
+        rows = [
+            ("Provider-CLI", ui.display_path(cli_path(name))),
+            ("Modell (angefragt)", provider["model"]),
+            ("Kontextfenster", f"{provider['context']:,} Token".replace(",", ".")),
+            ("Aufrufe heute", f"{entry.get('calls_today', 0)} / {provider['daily_limit']} (eigene Grenze)"),
+        ]
+        # Only the diagnostics that carry information. A "nie" or a zero is
+        # noise in a status view.
+        if entry.get("last_call"):
+            rows.append(("Letzter Aufruf", entry["last_call"]))
+        if entry.get("consecutive_errors"):
+            rows.append(("Fehler in Folge", entry["consecutive_errors"]))
+        for label, value in rows:
+            print(f"           {ui.field(label, value, 22)}")
+        print()
 
     summaries = io_utils.load_json(_summaries_file(), {})
     if not isinstance(summaries, dict):
         summaries = {}
-    print("\n" + "=" * 50)
-    print(f"Last consolidation: {summaries.get('last_consolidated', 'Never')}")
-    print(f"Last provider used: {summaries.get('last_provider', 'None')}")
-    print(f"Events processed: {summaries.get('last_event_count', 0)}")
+    print(ui.rule())
+    print(ui.field("Letzte Konsolidierung", summaries.get("last_consolidated") or "nie"))
+    print(ui.field("Zuletzt genutzter Provider", summaries.get("last_provider") or "keiner"))
+    print(ui.field("Verarbeitete Events", summaries.get("last_event_count", 0)))
+    print()
 
 
 def daemon_mode(max_iterations: int = 0, sleep_fn=time.sleep) -> int:
     """Run until stopped. `max_iterations` > 0 bounds the loop (used by tests)."""
-    print("Starting Multi-Provider Consolidator Daemon...")
-    print(f"Check interval: {config.CONSOLIDATOR_INTERVAL_SECONDS} seconds")
+    print("Multi-Provider-Daemon gestartet...")
+    print(f"Pruefintervall: {config.CONSOLIDATOR_INTERVAL_SECONDS} Sekunden")
     iterations = 0
     while True:
         if max_iterations and iterations >= max_iterations:
-            print("Max iterations reached - daemon stopped.")
+            print("Maximale Iteration erreicht - Daemon gestoppt.")
             break
         iterations += 1
         try:
             if _flag_file().exists():
-                print(f"\n[{datetime.now().isoformat()}] Consolidation triggered")
+                print(f"\n[{datetime.now().isoformat()}] Konsolidierung ausgeloest")
                 success, message = consolidate_with_fallback()
-                print(f"Result: {message}")
+                print(f"Ergebnis: {message}")
             else:
                 print(".", end="", flush=True)
         except (OSError, ValueError) as exc:
-            print(f"\nError: {exc}", file=sys.stderr)
+            ui.error_block("Konsolidierung fehlgeschlagen.", str(exc))
         sleep_fn(config.CONSOLIDATOR_INTERVAL_SECONDS)
     return iterations
 
 
 # Outcomes that mean "nothing to do" rather than "consolidation failed".
-NO_OP_OUTCOMES = ("No consolidation needed", "No events file", "No new events")
+NO_OP_OUTCOMES = ("Nichts zu konsolidieren", "Keine Events-Datei", "Keine neuen Events")
 
 
 def exit_code_for(success: bool, message: str) -> int:

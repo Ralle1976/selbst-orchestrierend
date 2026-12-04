@@ -7,6 +7,7 @@ import pytest
 import orchestrator_config as config
 import orchestrator_io as io_utils
 import orchestrator_service as service
+import orchestrator_session as session
 
 INIT_RESPONSE = """---PROMPT_MD_START---
 # Demo
@@ -87,9 +88,9 @@ def test_init_logs_decision_without_secrets(work, memory, llm_reply):
 def test_add_task_writes_plan_and_backup(work):
     plan = work / "@fix_plan.md"
     plan.write_text("# Task-Liste\n\n## Phase 1\n- [x] Alt\n- [ ] Offen\n", encoding="utf-8")
-    assert service.add_task("Neue Aufgabe") == 0
+    assert session.add_task("Neue Aufgabe") == 0
     updated = plan.read_text(encoding="utf-8")
-    assert "- [ ] Neue Aufgabe (NEU)" in updated
+    assert "- [ ] Neue Aufgabe (Prioritaet: NEU)" in updated
     assert "- [x] Alt" in updated
     backup = work / "@fix_plan.md.bak"
     assert backup.exists()
@@ -97,24 +98,24 @@ def test_add_task_writes_plan_and_backup(work):
 
 
 def test_add_task_creates_plan_when_missing(work):
-    assert service.add_task("Erste Aufgabe") == 0
-    assert "- [ ] Erste Aufgabe (NEU)" in (work / "@fix_plan.md").read_text(encoding="utf-8")
+    assert session.add_task("Erste Aufgabe") == 0
+    assert "- [ ] Erste Aufgabe (Prioritaet: NEU)" in (work / "@fix_plan.md").read_text(encoding="utf-8")
 
 
 def test_add_task_rejects_empty_input(work):
-    assert service.add_task("   ") == 1
+    assert session.add_task("   ") == 1
     assert not (work / "@fix_plan.md").exists()
 
 
 def test_add_task_rejects_duplicates(work):
     plan = work / "@fix_plan.md"
     plan.write_text("# Task-Liste\n\n## Phase 1\n- [ ] Doppelt\n", encoding="utf-8")
-    assert service.add_task("Doppelt") == 1
+    assert session.add_task("Doppelt") == 1
     assert plan.read_text(encoding="utf-8").count("Doppelt") == 1
 
 
 def test_add_task_emits_event(work, memory):
-    service.add_task("Etwas")
+    session.add_task("Etwas")
     events = io_utils.load_jsonl_tail(memory / "events.jsonl", 10)
     assert events[-1]["action"] == "orchestrate_add"
     assert events[-1]["task"] == "Etwas"
@@ -127,7 +128,7 @@ def test_add_task_redacts_secrets(work, memory):
     task would send the secret to the provider.
     """
     secret = "sk-" + "a" * 24
-    assert service.add_task(f"Nutze Key {secret} hier") == 0
+    assert session.add_task(f"Nutze Key {secret} hier") == 0
     plan = (work / "@fix_plan.md").read_text(encoding="utf-8")
     assert secret not in plan
     assert "REDACTED" in plan
@@ -179,20 +180,20 @@ def test_summary_survives_corrupt_summaries_file(work, memory, llm_reply):
     [
         ("# P\n- [x] A\n", "Alle Tasks erledigt"),
         ("", "Keine Tasks gefunden"),
-        ("# P\n- [ ] A\n", "Weiter mit"),
+        ("# P\n- [ ] A\n", "Naechster Schritt"),
     ],
 )
 def test_suggest_next_states(work, capsys, plan, expected):
     (work / "@fix_plan.md").write_text(plan, encoding="utf-8")
-    assert service.suggest_next() == 0
+    assert session.suggest_next() == 0
     assert expected in capsys.readouterr().out
 
 
 def test_suggest_next_warns_about_errors(work, memory, capsys):
     (work / "@fix_plan.md").write_text("# P\n- [ ] A\n", encoding="utf-8")
     io_utils.append_jsonl(memory / "events.jsonl", [{"action": "error happened"}] * 3)
-    service.suggest_next()
-    assert "Fehler in letzten 10 Events" in capsys.readouterr().out
+    session.suggest_next()
+    assert "Fehler in den letzten 10 Events" in capsys.readouterr().out
 
 
 def test_events_with_malformed_lines_are_skipped(memory):
@@ -211,12 +212,12 @@ def test_is_running_inside_claude(monkeypatch):
 
 def test_show_hint_prints_file(work, capsys):
     (work / ".orchestrator_hints.md").write_text("Hinweis", encoding="utf-8")
-    assert service.show_hint() == 0
+    assert session.show_hint() == 0
     assert "Hinweis" in capsys.readouterr().out
 
 
 def test_show_hint_without_file(work, capsys):
-    assert service.show_hint() == 0
+    assert session.show_hint() == 0
     assert "Keine Hints" in capsys.readouterr().out
 
 
@@ -260,3 +261,12 @@ def test_state_write_uses_guard(work, monkeypatch):
     with pytest.raises(OSError):
         service._write_state_file(work / "PROMPT.md", "x", 1024)
     assert not (work / "PROMPT.md").exists()
+
+
+def test_template_shows_the_priority_vocabulary(capsys):
+    """The plan format is checkable without a model."""
+    assert session.show_template() == 0
+    output = capsys.readouterr().out
+    for priority in ("HOCH", "MITTEL", "NIEDRIG", "NEU"):
+        assert f"Prioritaet: {priority}" in output or priority in output
+    assert "Task-Liste" in output

@@ -62,7 +62,7 @@ def test_update_status_counts_calls(memory):
 def test_provider_unavailable_without_cli():
     can_use, reason = mpc.can_use_provider("gemini")
     assert can_use is False
-    assert "CLI not found" in reason
+    assert "Provider-CLI" in reason
 
 
 def test_provider_available_with_cli(provider_cli):
@@ -72,7 +72,7 @@ def test_provider_available_with_cli(provider_cli):
 def test_unknown_provider_is_rejected():
     can_use, reason = mpc.can_use_provider("does-not-exist")
     assert can_use is False
-    assert "Unknown provider" in reason
+    assert "Unbekannter Provider" in reason
 
 
 def test_daily_limit_blocks_provider(provider_cli, memory):
@@ -83,7 +83,7 @@ def test_daily_limit_blocks_provider(provider_cli, memory):
     )
     can_use, reason = mpc.can_use_provider("gemini")
     assert can_use is False
-    assert "Daily limit" in reason
+    assert "Tagesbudget erreicht" in reason
 
 
 def test_cooldown_after_errors(provider_cli, memory):
@@ -102,7 +102,7 @@ def test_cooldown_after_errors(provider_cli, memory):
     )
     can_use, reason = mpc.can_use_provider("gemini")
     assert can_use is False
-    assert "cooldown" in reason
+    assert "Abklingzeit" in reason
 
 
 def test_corrupt_last_call_does_not_crash(provider_cli, memory):
@@ -117,13 +117,13 @@ def test_corrupt_last_call_does_not_crash(provider_cli, memory):
 def test_select_provider_prefers_priority(provider_cli):
     name, message = mpc.select_provider()
     assert name == "gemini"
-    assert "Selected gemini" in message
+    assert "gemini gewaehlt" in message
 
 
 def test_select_provider_none_available():
     name, message = mpc.select_provider()
     assert name is None
-    assert "No providers available" in message
+    assert "Kein Provider verfuegbar" in message
 
 
 # --- Calls -----------------------------------------------------------------
@@ -155,19 +155,19 @@ def test_call_unknown_provider(monkeypatch):
 
 # --- Consolidation ---------------------------------------------------------
 def test_consolidation_without_flag(memory):
-    assert mpc.consolidate_with_fallback() == (False, "No consolidation needed")
+    assert mpc.consolidate_with_fallback() == (False, "Nichts zu konsolidieren")
 
 
 def test_consolidation_without_events_file(memory):
     (memory / ".needs_consolidation").touch()
-    assert mpc.consolidate_with_fallback() == (False, "No events file")
+    assert mpc.consolidate_with_fallback() == (False, "Keine Events-Datei")
 
 
 def test_consolidation_without_new_events(memory):
     (memory / "events.jsonl").write_text('{"action":"a"}\n', encoding="utf-8")
     (memory / "summaries.json").write_text('{"last_event_count": 1}', encoding="utf-8")
     (memory / ".needs_consolidation").touch()
-    assert mpc.consolidate_with_fallback() == (False, "No new events")
+    assert mpc.consolidate_with_fallback() == (False, "Keine neuen Events")
     assert not (memory / ".needs_consolidation").exists()
 
 
@@ -196,14 +196,14 @@ def test_consolidation_uses_fallback(provider_cli, memory, monkeypatch):
     monkeypatch.setattr(mpc, "call_provider", fake_call)
     success, message = mpc.consolidate_with_fallback()
     assert success is True
-    assert "fallback qwen" in message
+    assert "Fallback qwen" in message
 
 
 def test_consolidation_fails_without_providers(memory, monkeypatch):
     (memory / "events.jsonl").write_text('{"action":"a"}\n', encoding="utf-8")
     (memory / ".needs_consolidation").touch()
     monkeypatch.setattr(mpc, "call_provider", lambda name, prompt: None)
-    assert mpc.consolidate_with_fallback() == (False, "All providers failed")
+    assert mpc.consolidate_with_fallback() == (False, "Alle Provider fehlgeschlagen")
 
 
 def test_consolidation_ignores_malformed_events(provider_cli, memory, monkeypatch):
@@ -267,7 +267,7 @@ def test_daemon_processes_flag(provider_cli, memory, monkeypatch):
 def test_force_command_creates_flag(provider_cli, memory, monkeypatch, capsys):
     monkeypatch.setattr(mpc, "call_provider", lambda name, prompt: "ok")
     assert mpc.main(["mpc.py", "force"]) == 0
-    assert "No events file" in capsys.readouterr().out
+    assert "Keine Events-Datei" in capsys.readouterr().out
 
 
 def test_unknown_command_returns_error(capsys):
@@ -290,8 +290,8 @@ def test_run_without_a_provider_is_an_error(memory, monkeypatch):
 
 
 def test_exit_code_mapping():
-    assert mpc.exit_code_for(True, "Consolidated with gemini") == 0
-    assert mpc.exit_code_for(False, "No consolidation needed") == 0
-    assert mpc.exit_code_for(False, "No new events") == 0
-    assert mpc.exit_code_for(False, "All providers failed") == 1
-    assert mpc.exit_code_for(False, "No provider available: none") == 1
+    assert mpc.exit_code_for(True, "Konsolidiert mit gemini") == 0
+    assert mpc.exit_code_for(False, "Nichts zu konsolidieren") == 0
+    assert mpc.exit_code_for(False, "Keine neuen Events") == 0
+    assert mpc.exit_code_for(False, "Alle Provider fehlgeschlagen") == 1
+    assert mpc.exit_code_for(False, "Kein Provider verfuegbar") == 1

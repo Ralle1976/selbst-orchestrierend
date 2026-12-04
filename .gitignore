@@ -70,6 +70,12 @@ logs/
 status.json
 progress.json
 
+# Plan files of a running session (written by orchestrate in the project dir)
+PROMPT.md
+@fix_plan.md
+@fix_plan.md.bak
+.orchestrator_hints.md
+
 # Node
 node_modules/
 package-lock.json

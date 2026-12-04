@@ -66,7 +66,7 @@ def test_sanitize_task_text_truncates():
 def test_add_task_inserts_into_first_phase():
     updated = plan_utils.add_task_to_plan(PLAN, "Neue Aufgabe")
     lines = updated.splitlines()
-    inserted = lines.index("- [ ] Neue Aufgabe (NEU)")
+    inserted = lines.index("- [ ] Neue Aufgabe (Prioritaet: NEU)")
     assert lines.index("- [ ] Dependencies installieren") < inserted
     assert inserted < lines.index("## Phase 2: Core")
 
@@ -90,18 +90,18 @@ def test_add_task_rejects_empty_task():
 def test_add_task_creates_section_when_no_phases():
     updated = plan_utils.add_task_to_plan("# Task-Liste\n", "Aufgabe")
     assert "## Zusätzliche Aufgaben" in updated
-    assert "- [ ] Aufgabe (NEU)" in updated
+    assert "- [ ] Aufgabe (Prioritaet: NEU)" in updated
 
 
 def test_add_task_creates_heading_for_empty_plan():
     updated = plan_utils.add_task_to_plan("", "Aufgabe")
     assert updated.startswith("# Task-Liste")
-    assert "- [ ] Aufgabe (NEU)" in updated
+    assert "- [ ] Aufgabe (Prioritaet: NEU)" in updated
 
 
 def test_add_task_inserts_after_heading_when_phase_is_empty():
     updated = plan_utils.add_task_to_plan("# Plan\n\n## Phase 1\n\n## Phase 2\n- [ ] B\n", "A")
-    assert updated.index("- [ ] A (NEU)") < updated.index("## Phase 2")
+    assert updated.index("- [ ] A (Prioritaet: NEU)") < updated.index("## Phase 2")
 
 
 def test_missing_tasks_returns_pending_descriptions():

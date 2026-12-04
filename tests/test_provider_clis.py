@@ -17,6 +17,7 @@ import pytest
 import orchestrator_cli_client as llm
 import orchestrator_config as config
 import orchestrator_doctor as doctor
+import orchestrator_ui as ui
 
 REPO = Path(__file__).resolve().parents[1]
 WRAPPER_SOURCE = REPO / "provider-clis" / "provider-cli.js"
@@ -175,10 +176,13 @@ def test_wrapper_rejects_a_request_without_prompt(tmp_path):
 # --- The error message -----------------------------------------------------
 def test_missing_cli_error_names_the_file_and_the_remedy(tmp_path):
     missing = tmp_path / "gemini-cli"
-    message = llm.missing_cli_error(missing)
+    message = str(llm.missing_cli_error(missing))
 
     assert "gemini-cli" in message
-    assert str(tmp_path) in message
+    # The absolute path is shortened: the error must not leak the local
+    # directory layout, but it still has to name the file that is missing.
+    assert str(tmp_path) not in message
+    assert "gemini-cli" in ui.display_path(missing)
     assert "provider-clis/install.py" in message
     assert "orchestrate doctor" in message
 
@@ -219,7 +223,9 @@ def test_doctor_lists_optional_extras_as_informational(capsys, isolated_env, fak
 def test_doctor_uses_the_configured_cli_directory(capsys, isolated_env, fake_cli):
     doctor.run_doctor()
     output = capsys.readouterr().out
-    assert str(config.gemini_cli_path()) in output
+    # The path is shortened for display, but it still names the wrapper file.
+    assert "gemini-cli" in output
+    assert str(config.gemini_cli_path()) not in output
 
 
 def test_doctor_is_reachable_as_an_orchestrate_subcommand(capsys, isolated_env):
@@ -238,9 +244,31 @@ def test_doctor_is_reachable_as_an_orchestrate_subcommand(capsys, isolated_env):
 
 # --- The add hint ----------------------------------------------------------
 def test_add_does_not_claim_a_watch_daemon_is_running(capsys, work):
-    from orchestrator_service import add_task
+    from orchestrator_session import add_task
 
     assert add_task("Neue Aufgabe") == 0
     output = capsys.readouterr().out
     assert "Watch-Daemon erkennt die Aenderung" not in output
-    assert "kein Watch-Daemon aktiv" in output
+    assert "Kein Watch-Daemon aktiv" in output
+    assert "orchestrate watch" in output
+
+
+def test_doctor_output_has_no_empty_lines_from_helpers(capsys, isolated_env):
+    """A helper that prints must not be printed again by its caller."""
+    doctor.run_doctor()
+    output = capsys.readouterr().out
+
+    assert "None" not in output
+    assert "-> None" not in output
+
+
+def test_doctor_names_an_install_command_for_every_missing_optional(capsys, isolated_env):
+    """A missing piece without a repair command leaves the user stuck."""
+    doctor.run_doctor()
+    output = capsys.readouterr().out
+
+    for binary in ("claude", "tmux", "jq"):
+        assert f"'{binary}' nicht gefunden" in output
+    assert "npm install -g @anthropic-ai/claude-code" in output
+    assert "brew install tmux" in output
+    assert "brew install jq" in output

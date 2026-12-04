@@ -39,7 +39,7 @@ This system solves a fundamental problem in AI-assisted development: **context l
 
 Traditional AI assistants forget everything between sessions. Claude Code, while powerful, has a limited context window (~200K tokens) that gets exhausted during complex projects.
 
-**Our Solution:** Use Gemini Pro's massive 2M token context as the "strategic brain" that:
+**Our Solution:** Use Gemini's 1M token context as the "strategic brain" that:
 - Remembers everything across sessions
 - Plans and prioritizes tasks strategically
 - Recognizes patterns and adjusts strategy
@@ -49,7 +49,7 @@ Traditional AI assistants forget everything between sessions. Claude Code, while
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  GEMINI (2M CONTEXT TIER) = Strategic Brain                   │
+│  GEMINI (1M CONTEXT) = Strategic Brain                        │
 │  • Keeps the provider's full context window available          │
 │  • Generates PROMPT.md + @fix_plan.md                          │
 │  • Prioritizes tasks, recognizes patterns                      │
@@ -77,7 +77,7 @@ Traditional AI assistants forget everything between sessions. Claude Code, while
 
 | Aspect | Without Orchestrator | With Gemini Orchestrator |
 |--------|---------------------|--------------------------|
-| **Context** | Claude forgets after ~200K | Gemini retains 2M tokens |
+| **Context** | Claude forgets after ~200K | Gemini retains 1M tokens |
 | **Planning** | Claude improvises | Gemini plans strategically |
 | **Patterns** | Not recognized | Gemini detects repetitions |
 | **Adaptation** | Manual intervention needed | Automatic re-prioritization |
@@ -210,6 +210,7 @@ before the first command fails instead of after.
 | Command | New Terminal? | What Happens |
 |---------|---------------|--------------|
 | `orchestrate init "..."` | No | Gemini creates PROMPT.md + @fix_plan.md |
+| `orchestrate template` | No | Shows the plan format the model is asked to produce |
 | `orchestrate watch &` | No | Runs in background (`&`), monitors for stalls |
 | `ralph --monitor` | No | Opens tmux, starts Claude in controlled loop |
 
@@ -311,9 +312,9 @@ The watch daemon automatically monitors Ralph and intervenes when stuck:
 
 Handles memory consolidation with automatic provider fallback:
 
-| Provider | Priority | Model | Daily Limit | Context |
+| Provider | Priority | Model | Daily Limit (own) | Context |
 |----------|----------|-------|-------------|---------|
-| Gemini | 1 | `gemini-2.0-flash` | ~10,000 | 2M tokens |
+| Gemini | 1 | `gemini-2.0-flash` | ~10,000 | 1M tokens |
 | Qwen | 2 | `qwen3-turbo` | ~500 | 32K tokens |
 | Kimi | 3 | `kimi-k2-0711` | ~100 | 256K tokens |
 
@@ -498,7 +499,7 @@ Dieses System löst ein fundamentales Problem bei KI-unterstützter Entwicklung:
 
 Traditionelle KI-Assistenten vergessen alles zwischen Sessions. Claude Code, obwohl leistungsstark, hat ein begrenztes Kontextfenster (~200K Token), das bei komplexen Projekten erschöpft wird.
 
-**Unsere Lösung:** Nutze Gemini Pros massiven 2M Token Kontext als "strategisches Gehirn", das:
+**Unsere Lösung:** Nutze Geminis 1M Token Kontext als "strategisches Gehirn", das:
 - Sich an alles über Sessions hinweg erinnert
 - Aufgaben strategisch plant und priorisiert
 - Muster erkennt und Strategie anpasst
@@ -508,7 +509,7 @@ Traditionelle KI-Assistenten vergessen alles zwischen Sessions. Claude Code, obw
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  GEMINI (2M KONTEXT-TIER) = Strategisches Gehirn              │
+│  GEMINI (1M KONTEXT) = Strategisches Gehirn                   │
 │  • Hält das volle Kontextfenster des Providers bereit         │
 │  • Generiert PROMPT.md + @fix_plan.md                          │
 │  • Priorisiert Aufgaben, erkennt Muster                        │
@@ -536,7 +537,7 @@ Traditionelle KI-Assistenten vergessen alles zwischen Sessions. Claude Code, obw
 
 | Aspekt | Ohne Orchestrator | Mit Gemini Orchestrator |
 |--------|-------------------|-------------------------|
-| **Kontext** | Claude vergisst nach ~200K | Gemini behält 2M Token |
+| **Kontext** | Claude vergisst nach ~200K | Gemini behält 1M Token |
 | **Planung** | Claude improvisiert | Gemini plant strategisch |
 | **Muster** | Werden nicht erkannt | Gemini erkennt Wiederholungen |
 | **Anpassung** | Manuelle Intervention nötig | Automatische Neupriorisierung |
@@ -668,6 +669,7 @@ aber vor dem ersten fehlschlagenden Befehl statt danach.
 | Befehl | Neues Terminal? | Was passiert |
 |--------|-----------------|--------------|
 | `orchestrate init "..."` | Nein | Gemini erstellt PROMPT.md + @fix_plan.md |
+| `orchestrate template` | Nein | Zeigt das Plan-Format, das das Modell erzeugen soll |
 | `orchestrate watch &` | Nein | Läuft im Hintergrund (`&`), überwacht auf Stillstand |
 | `ralph --monitor` | Nein | Öffnet tmux, startet Claude kontrolliert |
 
@@ -743,9 +745,9 @@ orchestrate doctor                        # Installation prüfen
 
 Handhabt Memory-Konsolidierung mit automatischem Provider-Fallback:
 
-| Provider | Priorität | Modell | Tageslimit | Kontext |
+| Provider | Priorität | Modell | Tageslimit (eigenes) | Kontext |
 |----------|-----------|--------|------------|---------|
-| Gemini | 1 | `gemini-2.0-flash` | ~10.000 | 2M Token |
+| Gemini | 1 | `gemini-2.0-flash` | ~10.000 | 1M Token |
 | Qwen | 2 | `qwen3-turbo` | ~500 | 32K Token |
 | Kimi | 3 | `kimi-k2-0711` | ~100 | 256K Token |
 

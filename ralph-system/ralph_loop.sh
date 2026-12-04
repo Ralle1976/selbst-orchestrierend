@@ -617,39 +617,37 @@ show_help() {
     # "ralph" is the installed entry point; printing the absolute script path
     # instead leaks the local installation layout into the help output.
     cat << HELPEOF
-Ralph Loop for Claude Code
+Ralph Loop fuer Claude Code
+======================================================================
 
 Usage: ralph [OPTIONS]
 
-IMPORTANT: This command must be run from a Ralph project directory.
-           Use 'ralph-setup project-name' to create a new project first.
+Hinweis: 'ralph' laeuft in einem Projektverzeichnis. Ein neues Projekt legt
+         'ralph-setup project-name' an.
 
-Options:
-    -h, --help              Show this help message
-    -c, --calls NUM         Set max calls per hour (default: $MAX_CALLS_PER_HOUR)
-    -p, --prompt FILE       Set prompt file (default: $PROMPT_FILE)
-    -s, --status            Show current status and exit
-    -m, --monitor           Start with tmux session and live monitor (requires tmux)
-    -v, --verbose           Show detailed progress updates during execution
-    -t, --timeout MIN       Set Claude Code execution timeout in minutes (default: $CLAUDE_TIMEOUT_MINUTES)
-    --reset-circuit         Reset circuit breaker to CLOSED state
-    --circuit-status        Show current circuit breaker status and exit
+Optionen:
+    -h, --help              Diese Hilfe anzeigen
+    -c, --calls NUM         Maximale Aufrufe pro Stunde (Standard: $MAX_CALLS_PER_HOUR)
+    -p, --prompt FILE       Prompt-Datei (Standard: $PROMPT_FILE)
+    -s, --status            Aktuellen Status anzeigen und beenden
+    -m, --monitor           Mit tmux-Session und Live-Monitor starten (braucht tmux)
+    -v, --verbose           Detaillierte Fortschrittsmeldungen anzeigen
+    -t, --timeout MIN       Timeout fuer die Claude-Code-Ausfuehrung in Minuten (Standard: $CLAUDE_TIMEOUT_MINUTES)
+    --reset-circuit         Circuit-Breaker auf CLOSED zuruecksetzen
+    --circuit-status        Aktuellen Circuit-Breaker-Status anzeigen und beenden
 
-Files created:
-    - logs/: All execution logs
-    - docs/generated/: Generated documentation
-    - status.json: Current status (JSON)
+Erzeugte Dateien:
+    - logs/: Alle Ausfuehrungsprotokolle
+    - docs/generated/: Erzeugte Dokumentation
+    - status.json: Aktueller Status (JSON)
 
-Example workflow:
-    ralph-setup my-project     # Create project
-    cd my-project              # Enter project directory
-    ralph --monitor            # Start Ralph with monitoring
-
-Examples:
+Beispiele:
+    ralph-setup my-project            # Projekt anlegen
+    cd my-project                     # In das Projektverzeichnis wechseln
+    ralph --monitor                   # Ralph mit Monitoring starten
     ralph --calls 50 --prompt my_prompt.md
-    ralph --monitor            # Start with integrated tmux monitoring
-    ralph --monitor --timeout 30   # 30-minute timeout for complex tasks
-    ralph --verbose --timeout 5    # 5-minute timeout with detailed progress
+    ralph --monitor --timeout 30      # 30-Minuten-Timeout fuer komplexe Aufgaben
+    ralph --verbose --timeout 5       # 5-Minuten-Timeout mit detaillierten Fortschrittsmeldungen
 
 HELPEOF
 }
@@ -681,10 +679,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         -s|--status)
             if [[ -f "$STATUS_FILE" ]]; then
-                echo "Current Status:"
+                echo "Aktueller Status:"
                 cat "$STATUS_FILE" | jq . 2>/dev/null || cat "$STATUS_FILE"
             else
-                echo "No status file found. Ralph may not be running."
+                echo "Keine Status-Datei gefunden. Ralph laeuft moeglicherweise nicht."
             fi
             exit 0
             ;;

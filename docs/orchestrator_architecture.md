@@ -7,7 +7,7 @@
                     │         GEMINI PRO              │
                     │      (Strategic Brain)          │
                     │                                 │
-                    │  • 2M Token Kontext             │
+                    │  • 1M Token Kontext             │
                     │  • Sieht ALLES                  │
                     │  • Generiert Strategien         │
                     │  • Erstellt PROMPT.md           │
@@ -139,7 +139,7 @@ Gemini aktualisiert:
 
 ## Rollen-Definition
 
-### Gemini Pro (Dirigent/Stratege)
+### Gemini (Dirigent/Stratege)
 - **Input:** Alle Events, Code-Änderungen, Fehler, User-Anforderungen
 - **Output:**
   - Strategische Entscheidungen
@@ -198,7 +198,7 @@ Gemini aktualisiert:
 
 ## Vorteile dieser Architektur
 
-1. **Gemini vergisst nichts** - 2M Context = komplette Projekthistorie
+1. **Gemini vergisst nichts** - 1M Kontext = komplette Projekthistorie
 2. **Claude bleibt effizient** - Bekommt fokussierte Tasks
 3. **Watch Daemon greift automatisch ein** - Keine manuelle Intervention nötig
 4. **Qwen als Sicherheitsnetz** - Zweite Meinung bei kritischen Stellen
@@ -217,7 +217,7 @@ Gemini aktualisiert:
 | "stuck" Detection | Manuell | Alternativer Ansatz vorschlagen |
 | Session Ende | Manuell | Zusammenfassung + nächste Schritte |
 
-## API-Budget (Gemini Pro)
+## API-Budget (Gemini)
 
 Mit ~10000 Calls/Tag:
 - Initial-Analyse: 1 Call

@@ -7,6 +7,7 @@ test suite fully hermetic (no writes into the real home directory).
 """
 
 import os
+import sys
 from pathlib import Path
 
 # Roughly 4 characters per token, used for cheap context budgeting.
@@ -93,6 +94,11 @@ STALL_THRESHOLD = _int_env("ORCHESTRATOR_STALL_THRESHOLD", 180)
 MAX_STALL_INTERVENTIONS = _int_env("ORCHESTRATOR_MAX_STALL_INTERVENTIONS", WATCH_STALL_INTERVENTIONS)
 # 0 means "run until stopped"; tests set a positive value to terminate the loop.
 MAX_WATCH_ITERATIONS = _int_env("ORCHESTRATOR_MAX_WATCH_ITERATIONS", 0)
+
+# The interpreter that starts the product. Windows ships "python", most
+# other systems "python3" - a remedy that names the wrong one is no
+# remedy at all.
+PYTHON_COMMAND = "python" if sys.platform == "win32" else "python3"
 
 GEMINI_CLI_NAME = "gemini-cli"
 NODE_BIN = os.getenv("ORCHESTRATOR_NODE_BIN", "node")

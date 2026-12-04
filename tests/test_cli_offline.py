@@ -66,7 +66,7 @@ def run_cli(script, args, cwd, env):
 def test_add_creates_plan(cli_env):
     result = run_cli(ORCHESTRATOR, ["add", "Neue Aufgabe"], cli_env["work"], cli_env["env"])
     assert result.returncode == 0, result.stderr
-    assert "- [ ] Neue Aufgabe (NEU)" in (cli_env["work"] / "@fix_plan.md").read_text(encoding="utf-8")
+    assert "- [ ] Neue Aufgabe (Prioritaet: NEU)" in (cli_env["work"] / "@fix_plan.md").read_text(encoding="utf-8")
 
 
 def test_add_requires_argument(cli_env):
@@ -105,7 +105,7 @@ def test_init_fails_without_cli_wrapper(cli_env, tmp_path):
     env["ORCHESTRATOR_CLI_DIR"] = str(tmp_path / "leer")
     result = run_cli(ORCHESTRATOR, ["init", "x"], cli_env["work"], env)
     assert result.returncode == 1
-    assert "LLM call failed" in result.stderr
+    assert "FEHLER" in result.stderr
 
 
 def test_stuck_uses_llm(cli_env):

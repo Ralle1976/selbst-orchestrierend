@@ -185,7 +185,9 @@ def test_all_modules_import_without_side_effects(tmp_path, monkeypatch):
     monkeypatch.setenv("ORCHESTRATOR_MEMORY_DIR", str(tmp_path / "mem"))
     for module in ("orchestrator_config", "orchestrator_io", "orchestrator_plan",
                    "orchestrator_prompts", "orchestrator_templates", "orchestrator_cli_client",
-                   "orchestrator_service", "orchestrator_watch", "gemini_orchestrator",
+                   "orchestrator_service", "orchestrator_session", "orchestrator_watch",
+                   "orchestrator_daemon", "orchestrator_providers", "orchestrator_ui",
+                   "gemini_orchestrator",
                    "memory_interface", "multi_provider_consolidator", "project_wizard"):
         importlib.import_module(module)
     assert list(empty.rglob("*")) == []

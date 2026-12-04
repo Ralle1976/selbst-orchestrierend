@@ -5,6 +5,7 @@ import os
 import pytest
 
 import orchestrator_config as config
+import orchestrator_daemon as daemon
 import orchestrator_io as io_utils
 import orchestrator_watch as watch
 
@@ -117,16 +118,16 @@ def test_clear_hint_keeps_symlink(work):
 def test_read_pid_file_variants(work, content, expected):
     path = work / "pid"
     path.write_text(content, encoding="utf-8")
-    assert watch.read_pid_file(path) == expected
+    assert daemon.read_pid_file(path) == expected
 
 
 def test_read_pid_file_missing(work):
-    assert watch.read_pid_file(work / "nope") is None
+    assert daemon.read_pid_file(work / "nope") is None
 
 
 @pytest.mark.parametrize("pid", [0, 1, -1, os.getpid()])
 def test_unsafe_pids_are_rejected(pid):
-    plausible, reason = watch._is_plausible_pid(pid)
+    plausible, reason = daemon._is_plausible_pid(pid)
     assert plausible is False
     assert reason
 
@@ -134,29 +135,29 @@ def test_unsafe_pids_are_rejected(pid):
 def test_stop_daemon_refuses_pid_one(work, capsys):
     pid_file = work / "pid"
     pid_file.write_text("1", encoding="utf-8")
-    assert watch.stop_daemon(pid_file) == 1
+    assert daemon.stop_daemon(pid_file) == 1
     assert "abgelehnt" in capsys.readouterr().err
 
 
 def test_stop_daemon_refuses_own_pid(work, capsys):
     pid_file = work / "pid"
     pid_file.write_text(str(os.getpid()), encoding="utf-8")
-    assert watch.stop_daemon(pid_file) == 1
+    assert daemon.stop_daemon(pid_file) == 1
     assert "abgelehnt" in capsys.readouterr().err
 
 
 def test_stop_daemon_without_file(work, capsys):
-    assert watch.stop_daemon(work / "pid") == 0
-    assert "Kein Watch Daemon aktiv" in capsys.readouterr().out
+    assert daemon.stop_daemon(work / "pid") == 0
+    assert "Kein Watch-Daemon aktiv" in capsys.readouterr().out
 
 
 def test_stop_daemon_signals_mock(work, monkeypatch, capsys):
     pid_file = work / "pid"
     pid_file.write_text('{"pid": 424242}', encoding="utf-8")
     sent = []
-    monkeypatch.setattr(watch.os, "kill", lambda pid, sig: sent.append(pid))
-    monkeypatch.setattr(watch, "_pid_looks_like_orchestrator", lambda pid: True)
-    assert watch.stop_daemon(pid_file) == 0
+    monkeypatch.setattr(daemon.os, "kill", lambda pid, sig: sent.append(pid))
+    monkeypatch.setattr(daemon, "_pid_looks_like_orchestrator", lambda pid: True)
+    assert daemon.stop_daemon(pid_file) == 0
     assert sent == [424242]
     assert not pid_file.exists()
 
@@ -164,20 +165,20 @@ def test_stop_daemon_signals_mock(work, monkeypatch, capsys):
 def test_stop_daemon_rejects_foreign_process(work, monkeypatch, capsys):
     pid_file = work / "pid"
     pid_file.write_text("424242", encoding="utf-8")
-    monkeypatch.setattr(watch, "_pid_looks_like_orchestrator", lambda pid: False)
-    assert watch.stop_daemon(pid_file) == 1
+    monkeypatch.setattr(daemon, "_pid_looks_like_orchestrator", lambda pid: False)
+    assert daemon.stop_daemon(pid_file) == 1
     assert "gehoert nicht zum Orchestrator" in capsys.readouterr().err
     assert pid_file.exists()
 
 
 def test_watch_status_without_daemon(work):
-    assert watch.watch_status(work / "pid") == 1
+    assert daemon.watch_status(work / "pid") == 1
 
 
 def test_write_pid_file_contains_own_pid(work):
     path = work / "pid"
-    watch.write_pid_file(path)
-    assert watch.read_pid_file(path) == os.getpid()
+    daemon.write_pid_file(path)
+    assert daemon.read_pid_file(path) == os.getpid()
 
 
 # --- Interventions ---------------------------------------------------------

@@ -1,12 +1,12 @@
 ---
 name: orchestrate
-description: Gemini Orchestrator - Strategische Steuerung des Multi-Agent-Systems. Nutzt Geminis 2M Kontext für Planung, Analyse und Task-Management. Automatisch aufrufen bei neuen Aufgaben, Blockern oder zur Analyse.
+description: Gemini Orchestrator - Strategische Steuerung des Multi-Agent-Systems. Nutzt Geminis 1M Kontext für Planung, Analyse und Task-Management. Automatisch aufrufen bei neuen Aufgaben, Blockern oder zur Analyse.
 tools: Bash, Read, Write
 ---
 
 # Gemini Orchestrator Skill
 
-Strategisches Gehirn des Multi-Agent-Systems. Gemini hat 2M Context und steuert Claude.
+Strategisches Gehirn des Multi-Agent-Systems. Gemini hat 1M Kontext und steuert Claude.
 
 ## Wann automatisch nutzen:
 
@@ -28,7 +28,7 @@ Generiert: PROMPT.md + @fix_plan.md für Ralph
 ```bash
 orchestrate add "Zusätzliche Aufgabe"
 ```
-Hängt die Aufgabe als `- [ ] ... (NEU)` an die erste Phase in @fix_plan.md an.
+Hängt die Aufgabe als `- [ ] ... (Prioritaet: NEU)` an die erste Phase in @fix_plan.md an.
 Läuft deterministisch (kein LLM-Call), erstellt ein Backup (`@fix_plan.md.bak`)
 und loggt ein Event, damit der Watch-Daemon die Änderung erkennt.
 
@@ -84,6 +84,14 @@ orchestrate doctor
 Prüft Node.js, Provider-Wrapper, Memory-Verzeichnis sowie die optionalen
 Extras (Claude Code CLI, tmux, jq) und nennt für jeden Fehlstand das
 Gegenmittel. Details zum Provider-Vertrag: [provider-cli.md](provider-cli.md).
+
+### Plan-Format anzeigen
+```bash
+orchestrate template
+```
+Zeigt das Format, in dem der Orchestrator den Task-Plan erwartet - ohne
+Modell und ohne Aufruf. Die Prioritäten (`HOCH`, `MITTEL`, `NIEDRIG`, `NEU`)
+sind dieselben, die `orchestrate add` in einen bestehenden Plan schreibt.
 
 ## Neuer Workflow mit Watch-Daemon
 
@@ -154,8 +162,12 @@ memory event '{"action": "...", "details": "..."}'
 | Datei | Aufgabe |
 |-------|---------|
 | `gemini_orchestrator.py` | CLI-Einstieg (Argumente, Exit-Codes) |
-| `orchestrator_service.py` | Use Cases: init, add, analyze, replan, stuck, summary, next, hint |
-| `orchestrator_watch.py` | Watch-Daemon, PID-Datei, Stall-Erkennung |
+| `orchestrator_service.py` | Use Cases mit Modell: init, analyze, replan, stuck, summary |
+| `orchestrator_session.py` | Use Cases ohne Modell: add, next, hint, template |
+| `orchestrator_watch.py` | Watch-Daemon, Stall-Erkennung, Interventionen |
+| `orchestrator_daemon.py` | Prozess-Lebenszyklus des Watch-Daemons (PID-Datei, Stop) |
+| `orchestrator_providers.py` | Provider-Registry, Provider-Status, Fallback-Kette |
+| `orchestrator_ui.py` | Einheitliche Terminalausgabe (Marker, Spalten, Farbe, Fehlerblock) |
 | `orchestrator_cli_client.py` | Aufruf der Provider-CLIs (Timeout, Output-Limits, Redaction) |
 | `orchestrator_io.py` | Atomare Writes, tolerante JSON-Reads, Secret-Redaction |
 | `orchestrator_plan.py` | Task-Listen parsen/bearbeiten (rein funktional) |

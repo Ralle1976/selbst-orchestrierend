@@ -126,7 +126,7 @@ OUT="$($PY "$REPO_ROOT/src/gemini_orchestrator.py" add "Benutzerprofil-Bearbeitu
 assert_contains "orchestrate add accepts a new task" 'hinzugefuegt' "$OUT"
 
 OUT="$(cat "$PROJECT_DIR/@fix_plan.md" 2>&1)"
-assert_contains "added task is marked as new" '(NEU)' "$OUT"
+assert_contains "added task uses the plan's priority vocabulary" '(Prioritaet: NEU)' "$OUT"
 
 $PY "$REPO_ROOT/src/gemini_orchestrator.py" add "Benutzerprofil-Bearbeitung ergaenzen" > /dev/null 2>&1
 check "duplicate task is rejected" test "$?" -ne 0
@@ -167,10 +167,10 @@ check "ralph wrapper was created" test -x "$RALPH_BIN_DIR/ralph"
 check "ralph library was installed" test -f "$RALPH_HOME/lib/circuit_breaker.sh"
 
 OUT="$("$RALPH_BIN_DIR/ralph" --help 2>&1)"
-assert_contains "ralph --help runs (library sources resolve)" 'Ralph Loop for Claude Code' "$OUT"
+assert_contains "ralph --help runs (library sources resolve)" 'Ralph Loop fuer Claude Code' "$OUT"
 
 OUT="$("$RALPH_BIN_DIR/ralph" --circuit-status 2>&1)"
-assert_contains "circuit breaker state is readable" 'state:' "$OUT"
+assert_contains "circuit breaker state is readable" 'Zustand' "$OUT"
 echo
 
 # --- 6. Repository gates ----------------------------------------------------

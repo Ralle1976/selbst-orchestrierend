@@ -15,14 +15,17 @@ Usage:
     python3 gemini_orchestrator.py watch            # Watch daemon for stalled loops
     python3 gemini_orchestrator.py watch --stop     # Stop the watch daemon
     python3 gemini_orchestrator.py hint             # Show the current hint
+    python3 gemini_orchestrator.py template         # Show the plan format
     python3 gemini_orchestrator.py doctor           # Check the installation
 """
 
 import sys
 
 import orchestrator_cli_client as llm
+import orchestrator_daemon as daemon
 import orchestrator_doctor as doctor
 import orchestrator_service as service
+import orchestrator_session as session
 import orchestrator_watch as watch
 
 
@@ -46,7 +49,7 @@ def main(argv=None) -> int:
     if command == "init":
         return service.init_task(_require_argument(args, 'init benoetigt eine Aufgabe: init "..."'))
     if command == "add":
-        return service.add_task(_require_argument(args, 'add benoetigt eine Aufgabe: add "..."'))
+        return session.add_task(_require_argument(args, 'add benoetigt eine Aufgabe: add "..."'))
     if command == "analyze":
         return service.analyze_situation()
     if command == "replan":
@@ -56,16 +59,18 @@ def main(argv=None) -> int:
     if command == "summary":
         return service.generate_summary()
     if command == "next":
-        return service.suggest_next()
+        return session.suggest_next()
     if command == "hint":
-        return service.show_hint()
+        return session.show_hint()
+    if command == "template":
+        return session.show_template()
     if command == "doctor":
         return doctor.run_doctor()
     if command == "watch":
         if len(args) >= 3 and args[2] == "--stop":
-            return watch.stop_daemon()
+            return daemon.stop_daemon()
         if len(args) >= 3 and args[2] == "--status":
-            return watch.watch_status()
+            return daemon.watch_status()
         watch.run_watch_daemon()
         return 0
 

@@ -5,6 +5,28 @@ Kept separate from the service layer so prompt wording can be reviewed and
 tested independently of file or CLI side effects.
 """
 
+# The plan skeleton the model is asked to produce. It lives here, not inside
+# the prompt string, so the format can be shown to the user without a model
+# (``orchestrate template``) and so there is exactly one definition of the
+# priority vocabulary.
+FIX_PLAN_TEMPLATE = """# Task-Liste
+
+## Phase 1: [Name]
+- [ ] Task 1 (Prioritaet: HOCH)
+- [ ] Task 2 (Prioritaet: HOCH)
+
+## Phase 2: [Name]
+- [ ] Task 3 (Prioritaet: MITTEL)
+- [ ] Task 4 (Prioritaet: MITTEL)
+
+## Phase 3: [Name]
+- [ ] Task 5 (Prioritaet: NIEDRIG)
+"""
+
+# The priorities a plan may carry. A task added during the session uses
+# "NEU" so that it uses the same field as the generated tasks.
+PRIORITIES = ("HOCH", "MITTEL", "NIEDRIG", "NEU")
+
 
 def init_prompt(user_task: str, context_block: str) -> str:
     return f"""Du bist der strategische Orchestrator eines autonomen Entwicklungssystems.
@@ -51,19 +73,7 @@ Ralph soll stoppen wenn:
 ---PROMPT_MD_END---
 
 ---FIX_PLAN_START---
-# Task-Liste
-
-## Phase 1: [Name]
-- [ ] Task 1 (Prioritaet: HOCH)
-- [ ] Task 2 (Prioritaet: HOCH)
-
-## Phase 2: [Name]
-- [ ] Task 3 (Prioritaet: MITTEL)
-- [ ] Task 4 (Prioritaet: MITTEL)
-
-## Phase 3: [Name]
-- [ ] Task 5 (Prioritaet: NIEDRIG)
----FIX_PLAN_END---
+{FIX_PLAN_TEMPLATE}---FIX_PLAN_END---
 
 Sei praezise, priorisiere sinnvoll, und denke an alle notwendigen Schritte!
 """

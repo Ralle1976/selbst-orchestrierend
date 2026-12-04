@@ -13,6 +13,42 @@ CIRCUIT_BREAKER_STATE_FILE="${CIRCUIT_BREAKER_STATE_FILE:-.circuit_breaker_state
 CIRCUIT_BREAKER_HISTORY_FILE="${CIRCUIT_BREAKER_HISTORY_FILE:-.circuit_breaker_history}"
 CIRCUIT_BREAKER_THRESHOLD="${CIRCUIT_BREAKER_THRESHOLD:-3}"
 
+# Terminal-Helfer. Dasselbe Format wie die Python-CLI (orchestrator_ui.py):
+# feste Statusmarker, punktierte Spalten, Farbe nur auf einem Terminal.
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+    CB_RED='[0;31m'
+    CB_GREEN='[0;32m'
+    CB_YELLOW='[1;33m'
+    CB_CYAN='[0;36m'
+    CB_BOLD='[1m'
+    CB_NC='[0m'
+else
+    CB_RED=''
+    CB_GREEN=''
+    CB_YELLOW=''
+    CB_CYAN=''
+    CB_BOLD=''
+    CB_NC=''
+fi
+
+cb_heading() {
+    printf "${CB_BOLD}%s${CB_NC}
+" "$1"
+    printf '=%.0s' {1..70}
+    printf '
+'
+}
+
+cb_row() {
+    local label=$1 value=$2 width=${3:-26}
+    local pad=$(( width - ${#label} ))
+    (( pad < 3 )) && pad=3
+    local dots
+    dots=$(printf "%${pad}s" "" | tr ' ' '.')
+    printf "  %s %s %s
+" "$label" "$dots" "$value"
+}
+
 cb_field() {
     local key=$1
     local fallback=$2
@@ -100,7 +136,7 @@ reset_circuit_breaker() {
     cb_write_state "CLOSED" 0 0 0
     printf '{"action":"reset","reason":"%s"}\n' "$(printf '%s' "$reason" | tr -d '"\\')" \
         >> "$CIRCUIT_BREAKER_HISTORY_FILE"
-    echo "Circuit breaker reset: $reason"
+    echo "Circuit-Breaker zurueckgesetzt: $reason"
 }
 
 show_circuit_status() {
@@ -110,12 +146,17 @@ show_circuit_status() {
     no_progress=$(cb_field no_progress 0)
     errors=$(cb_field errors 0)
     loops=$(cb_field loops 0)
-    echo "Circuit breaker status"
-    echo "  state:       $state"
-    echo "  loops:       $loops"
-    echo "  no_progress: $no_progress (threshold $CIRCUIT_BREAKER_THRESHOLD)"
-    echo "  errors:      $errors (threshold $CIRCUIT_BREAKER_THRESHOLD)"
+
+    local state_colour="$CB_GREEN"
+    [[ "$state" == "OPEN" ]] && state_colour="$CB_RED"
+
+    cb_heading "Circuit-Breaker-Status"
+    echo
+    cb_row "Zustand" "${state_colour}${state}${CB_NC}"
+    cb_row "Schleifen" "$loops"
+    cb_row "kein Fortschritt" "$no_progress (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
+    cb_row "Fehler" "$errors (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
     if [[ -f "$CIRCUIT_BREAKER_HISTORY_FILE" ]]; then
-        echo "  history:     $(wc -l < "$CIRCUIT_BREAKER_HISTORY_FILE") entries"
+        cb_row "Verlauf" "$(wc -l < "$CIRCUIT_BREAKER_HISTORY_FILE") Eintraege"
     fi
 }

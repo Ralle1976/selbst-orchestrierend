@@ -96,7 +96,7 @@ def test_circuit_breaker_errors_trip_breaker(tmp_path):
     """
     result = run_bash(["-c", script], tmp_path)
     assert "NOT-TRIPPED" not in result.stdout
-    assert "state:       OPEN" in result.stdout
+    assert "OPEN" in result.stdout
 
 
 def test_circuit_breaker_sanitises_non_numeric_counters(tmp_path):
@@ -180,7 +180,7 @@ def test_exit_signals_reset_on_progress(tmp_path):
 def test_loop_help_works(tmp_path):
     result = run_bash([posix(RALPH / "ralph_loop.sh"), "--help"], tmp_path)
     assert result.returncode == 0
-    assert "Ralph Loop for Claude Code" in result.stdout
+    assert "Ralph Loop fuer Claude Code" in result.stdout
 
 
 def test_loop_rejects_non_numeric_calls(tmp_path):
@@ -204,7 +204,7 @@ def test_loop_fails_cleanly_without_prompt_file(tmp_path):
 def test_loop_circuit_status(tmp_path):
     result = run_bash([posix(RALPH / "ralph_loop.sh"), "--circuit-status"], tmp_path)
     assert result.returncode == 0
-    assert "Circuit breaker status" in result.stdout
+    assert "Circuit-Breaker-Status" in result.stdout
 
 
 def test_loop_runs_one_mocked_iteration(tmp_path):

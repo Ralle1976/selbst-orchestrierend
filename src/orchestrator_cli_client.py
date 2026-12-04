@@ -13,30 +13,51 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import orchestrator_config as config
 import orchestrator_io as io_utils
 import orchestrator_ui as ui
 
 
+class LlmError(Exception):
+    """A provider call that failed, with the reason and the way out.
+
+    ``steps`` holds the remedy lines as (label, value) pairs, so a caller can
+    show cause and remedy as one block instead of printing the failure twice.
+    """
+
+    def __init__(self, cause: str, steps: Optional[Sequence[Tuple[str, str]]] = None):
+        super().__init__(cause)
+        self.cause = cause
+        self.steps: List[Tuple[str, str]] = list(steps or [])
+
+    def __str__(self) -> str:
+        lines = [self.cause]
+        for label, value in self.steps:
+            lines.append(f"  {label:<{ui.STEP_WIDTH}}: {value}")
+        return "\n".join(lines)
+
+
 def _decode(raw: bytes, limit: int) -> str:
     return raw[:limit].decode("utf-8", errors="replace")
 
 
-def missing_cli_error(cli_path: Path) -> str:
+def missing_cli_error(cli_path: Path) -> LlmError:
     """Explain which provider CLI is missing and how to provide it.
 
-    A bare "CLI not found: <path>" leaves a new user without a next step, so
-    the message names the file, the directory it belongs in and the two ways
-    to fix it.
+    A bare "CLI not found" leaves a new user without a next step, so the error
+    names the file, the directory it belongs in and the two ways to fix it.
+    The directory is shortened for display: the full path only adds noise.
     """
-    return (
-        f"Provider-CLI '{cli_path.name}' nicht gefunden\n"
-        f"  erwartet in : {cli_path.parent}\n"
-        f"  installieren: python3 provider-clis/install.py\n"
-        f"  Vertrag     : docs/provider-cli.md\n"
-        f"  pruefen     : orchestrate doctor"
+    return LlmError(
+        f"Provider-CLI '{cli_path.name}' nicht gefunden",
+        [
+            ("erwartet", ui.display_path(cli_path)),
+            ("Behebung", f"{config.PYTHON_COMMAND} provider-clis/install.py"),
+            ("Vertrag", "docs/provider-cli.md"),
+            ("Diagnose", "orchestrate doctor"),
+        ],
     )
 
 
@@ -48,7 +69,7 @@ def run_cli(
 ) -> Tuple[bool, str, str]:
     """Run a provider CLI. Returns (ok, stdout, redacted_error)."""
     if not cli_path.exists() or not cli_path.is_file():
-        return False, "", missing_cli_error(cli_path)
+        return False, "", str(missing_cli_error(cli_path))
 
     stdout_file = tempfile.TemporaryFile()
     stderr_file = tempfile.TemporaryFile()
@@ -111,22 +132,31 @@ def call_llm(
     model: str = "gemini-2.0-flash",
     cli_path: Optional[Path] = None,
     extra_payload: Optional[Dict[str, Any]] = None,
-) -> Optional[str]:
-    """Call the Gemini CLI wrapper and return its answer, or None on failure."""
+) -> str:
+    """Call the Gemini CLI wrapper and return its answer.
+
+    Raises ``LlmError`` when the provider cannot be reached or answers
+    something unusable. The caller decides how to present the failure, so the
+    same failure is never printed twice.
+    """
     target = cli_path if cli_path is not None else config.gemini_cli_path()
+    if not target.is_file():
+        raise missing_cli_error(target)
+
     payload: Dict[str, Any] = {"prompt": prompt, "model": model, "yolo": True}
     if extra_payload:
         payload.update(extra_payload)
 
     ok, stdout, error = run_cli(target, payload)
     if not ok:
-        print(f"{ui.error_prefix()} LLM call failed: {io_utils.short(error, 600)}", file=sys.stderr)
-        return None
+        raise LlmError(
+            "Der Provider-Aufruf ist fehlgeschlagen.",
+            [("Detail", io_utils.short(error, 300))],
+        )
 
     answer = parse_cli_response(stdout)
     if answer is None:
-        print(f"{ui.error_prefix()} LLM response could not be parsed", file=sys.stderr)
-        return None
+        raise LlmError("Die Antwort des Providers war nicht lesbar.", [])
     return answer
 
 
