@@ -157,8 +157,12 @@ def error_block(
     appears before the progress line that caused it.
     """
     sys.stdout.flush()
-    print(f"{paint('FEHLER', RED, sys.stderr)}: {consequence}", file=sys.stderr)
+    marker = status_marker(MISSING)
+    print(f"  {marker}  {consequence}", file=sys.stderr)
     if cause:
         print(f"  {'Ursache':<{STEP_WIDTH}}: {cause}", file=sys.stderr)
     for label, value in steps:
-        print(f"  {label:<{STEP_WIDTH}}: {value}", file=sys.stderr)
+        # The "-> " prefix costs three columns, so the label is padded
+        # shorter: every value stays in the same column as the cause.
+        step = f"{label:<{STEP_WIDTH - 3}}: {value}"
+        print(f"  -> {paint(step, CYAN, sys.stderr)}", file=sys.stderr)

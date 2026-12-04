@@ -80,7 +80,7 @@ def add_task_to_plan(plan_text: str, task: str, marker: str = "(Prioritaet: NEU)
 
     headings = list(PHASE_RE.finditer(plan))
     if not headings:
-        return plan.rstrip("\n") + "\n\n## Zusätzliche Aufgaben\n" + new_line + "\n"
+        return plan.rstrip("\n") + "\n\n## Phase 1: Aufgaben\n" + new_line + "\n"
 
     insert_at = _insertion_point(plan, headings[0].start())
     head = plan[:insert_at]

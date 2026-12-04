@@ -105,7 +105,7 @@ def test_init_fails_without_cli_wrapper(cli_env, tmp_path):
     env["ORCHESTRATOR_CLI_DIR"] = str(tmp_path / "leer")
     result = run_cli(ORCHESTRATOR, ["init", "x"], cli_env["work"], env)
     assert result.returncode == 1
-    assert "FEHLER" in result.stderr
+    assert "[FEHLT]" in result.stderr
 
 
 def test_stuck_uses_llm(cli_env):

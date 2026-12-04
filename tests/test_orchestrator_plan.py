@@ -89,7 +89,7 @@ def test_add_task_rejects_empty_task():
 
 def test_add_task_creates_section_when_no_phases():
     updated = plan_utils.add_task_to_plan("# Task-Liste\n", "Aufgabe")
-    assert "## Zusätzliche Aufgaben" in updated
+    assert "## Phase 1: Aufgaben" in updated
     assert "- [ ] Aufgabe (Prioritaet: NEU)" in updated
 
 

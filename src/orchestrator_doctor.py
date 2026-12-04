@@ -9,6 +9,7 @@ command that installs the missing piece.
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -24,12 +25,26 @@ PRIMARY_PROVIDER_CLI = "gemini-cli"
 DOC_HINT = "docs/provider-cli.md"
 
 # How to install the optional pieces. A hint that does not name a command
-# leaves the user with the problem the doctor was supposed to solve.
+# leaves the user with the problem the doctor was supposed to solve - and a
+# command of the wrong platform is no command at all.
 INSTALL_COMMANDS = {
     "claude": "npm install -g @anthropic-ai/claude-code",
     "tmux": "brew install tmux   # oder: apt install tmux",
     "jq": "brew install jq   # oder: apt install jq",
 }
+
+WINDOWS_INSTALL_COMMANDS = {
+    "claude": "npm install -g @anthropic-ai/claude-code",
+    "tmux": "wsl --install   # tmux laeuft unter WSL",
+    "jq": "winget install jqlang.jq",
+}
+
+
+def _install_command(binary: str) -> str:
+    """The command that installs ``binary`` on the platform we run on."""
+    if os.name == "nt":
+        return WINDOWS_INSTALL_COMMANDS[binary]
+    return INSTALL_COMMANDS[binary]
 
 
 class Check(NamedTuple):
@@ -112,7 +127,7 @@ def collect_checks() -> List[Check]:
                 ui.OPTIONAL,
                 label,
                 f"'{binary}' nicht gefunden (PATH)",
-                f"installieren: {INSTALL_COMMANDS[binary]}",
+                f"installieren: {_install_command(binary)}",
                 why,
             ))
 
@@ -157,7 +172,6 @@ def run_doctor() -> int:
             print(f"Naechster Schritt: {remedy}")
     else:
         print(ui.paint("ERGEBNIS: alle Pflichtpruefungen bestanden.", ui.GREEN))
-    print(ui.rule())
     print()
 
     for check in checks:

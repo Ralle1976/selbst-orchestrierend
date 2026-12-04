@@ -620,7 +620,7 @@ show_help() {
 Ralph Loop fuer Claude Code
 ======================================================================
 
-Usage: ralph [OPTIONS]
+Verwendung: ralph [OPTIONS]
 
 Hinweis: 'ralph' laeuft in einem Projektverzeichnis. Ein neues Projekt legt
          'ralph-setup project-name' an.

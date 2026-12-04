@@ -167,11 +167,11 @@ def show_status() -> None:
         marker = ui.OK if can_use else ui.MISSING
         print(f"  {name.upper()}  (Reihenfolge {provider['priority']})")
         print(f"    {ui.status_marker(marker)}  "
-              f"{ui.field('Verfuegbar', 'ja' if can_use else f'nein - {reason}', 22)}")
+              f"{ui.field('Verfuegbar', 'ja' if can_use else f'nein - {reason}', 28)}")
         rows = [
             ("Provider-CLI", ui.display_path(cli_path(name))),
             ("Modell (angefragt)", provider["model"]),
-            ("Kontextfenster", f"{provider['context']:,} Token".replace(",", ".")),
+            ("Kontextfenster (Modell)", f"{provider['context']:,} Token".replace(",", ".")),
             ("Aufrufe heute", f"{entry.get('calls_today', 0)} / {provider['daily_limit']} (eigene Grenze)"),
         ]
         # Only the diagnostics that carry information. A "nie" or a zero is
@@ -181,16 +181,16 @@ def show_status() -> None:
         if entry.get("consecutive_errors"):
             rows.append(("Fehler in Folge", entry["consecutive_errors"]))
         for label, value in rows:
-            print(f"           {ui.field(label, value, 22)}")
+            print(f"             {ui.field(label, value, 28)}")
         print()
 
     summaries = io_utils.load_json(_summaries_file(), {})
     if not isinstance(summaries, dict):
         summaries = {}
     print(ui.rule())
-    print(ui.field("Letzte Konsolidierung", summaries.get("last_consolidated") or "nie"))
-    print(ui.field("Zuletzt genutzter Provider", summaries.get("last_provider") or "keiner"))
-    print(ui.field("Verarbeitete Events", summaries.get("last_event_count", 0)))
+    print(ui.field("Letzte Konsolidierung", summaries.get("last_consolidated") or "nie", 28))
+    print(ui.field("Zuletzt genutzter Provider", summaries.get("last_provider") or "keiner", 28))
+    print(ui.field("Verarbeitete Events", summaries.get("last_event_count", 0), 28))
     print()
 
 

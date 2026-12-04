@@ -270,5 +270,6 @@ def test_doctor_names_an_install_command_for_every_missing_optional(capsys, isol
     for binary in ("claude", "tmux", "jq"):
         assert f"'{binary}' nicht gefunden" in output
     assert "npm install -g @anthropic-ai/claude-code" in output
-    assert "brew install tmux" in output
-    assert "brew install jq" in output
+    # The hint has to be the command of the platform the doctor runs on.
+    assert doctor._install_command("tmux") in output
+    assert doctor._install_command("jq") in output

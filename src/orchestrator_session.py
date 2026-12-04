@@ -43,7 +43,7 @@ def add_task(task: str) -> int:
     plan_path = config.FIX_PLAN_FILE
     existing = io_utils.load_file_if_exists(plan_path, "")
     if not existing.strip():
-        ui.warn(f"{plan_path} existiert nicht - lege neuen Plan an")
+        ui.info(f"{plan_path} existiert nicht - lege neuen Plan an")
 
     try:
         updated = plan_utils.add_task_to_plan(existing, cleaned)
@@ -98,7 +98,7 @@ def show_template() -> int:
     print(prompts.FIX_PLAN_TEMPLATE.rstrip())
     print()
     ui.info(f"Moegliche Prioritaeten: {', '.join(prompts.PRIORITIES)}")
-    ui.remedy("Ein Task wird mit 'orchestrate add' in die erste Phase eingehaengt.")
+    ui.remedy("'orchestrate add' haengt einen Task an die erste Phase an.")
     return 0
 
 

@@ -154,9 +154,16 @@ show_circuit_status() {
     echo
     cb_row "Zustand" "${state_colour}${state}${CB_NC}"
     cb_row "Schleifen" "$loops"
-    cb_row "kein Fortschritt" "$no_progress (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
+    cb_row "Kein Fortschritt" "$no_progress (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
     cb_row "Fehler" "$errors (Schwelle $CIRCUIT_BREAKER_THRESHOLD)"
     if [[ -f "$CIRCUIT_BREAKER_HISTORY_FILE" ]]; then
         cb_row "Verlauf" "$(wc -l < "$CIRCUIT_BREAKER_HISTORY_FILE") Eintraege"
+    fi
+    if [[ "$state" == "OPEN" ]]; then
+        printf "  -> %sDer Loop ist angehalten: %s Durchlaeufe ohne Fortschritt.%s
+"             "$CB_CYAN" "$loops" "$CB_NC"
+    else
+        printf "  -> %sNormalzustand: der Loop darf weiterlaufen.%s
+" "$CB_CYAN" "$CB_NC"
     fi
 }

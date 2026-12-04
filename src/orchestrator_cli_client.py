@@ -53,10 +53,10 @@ def missing_cli_error(cli_path: Path) -> LlmError:
     return LlmError(
         f"Provider-CLI '{cli_path.name}' nicht gefunden",
         [
-            ("erwartet", ui.display_path(cli_path)),
-            ("Behebung", f"{config.PYTHON_COMMAND} provider-clis/install.py"),
-            ("Vertrag", "docs/provider-cli.md"),
-            ("Diagnose", "orchestrate doctor"),
+            ("Pfad", ui.display_path(cli_path)),
+            ("Befehl", f"{config.PYTHON_COMMAND} provider-clis/install.py"),
+            ("Doku", "docs/provider-cli.md"),
+            ("Pruefen", "orchestrate doctor"),
         ],
     )
 
